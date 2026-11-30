@@ -31,6 +31,7 @@
 <!-- n23: AI策略输出去摆设化：新增日内顺势破位跟进口径（回测S1打法——前日|涨跌|≥0.5%方向过滤+触发位±0.3×ATR跟进区+TP1.2×ATR/SL1.5×ATR+45m时间止损/14:15停新仓/大阳未高开降级），区间等待态改为"等待突破触发"预案；不新增打分计算、不改评级/一票否决 -->
 <!-- n24: 策略卡审查修复：①删空头侧开盘降级（回测大阴+不低开=最优分支+6.23，原逻辑反向误伤）②新增过冲态（价格越过跟进区→"已突破跟进区·不追单"，替代误导性"等待触发"）③盈亏比硬警告条三分流（顺势接管撤红条/等待态黄色衔接/非顺势保留），存档镜像同步五态口径 -->
 <!-- n25: 方向总纲：策略卡顶部新增"今日偏多/偏空/中性"汇总信号——biasSummary透明票箱（多周期共振1票+威科夫量仓1票+现货供需1票+动量方向过滤2票），净差取号偏多/偏空、0中性（n94 简化，原±1略偏档并入）；n94: 盘中滞回锁定（当日首次定调即锁，LS biasLock），消除盘中略偏空↔略偏多来回跳；n94b: 放宽为反向净差≥1且持续≥15分钟才翻面（防僵化+去抖）；不新增计算指标只做加总；存档镜像qual带【今日X】前缀；n94c: 量仓票三修（A横盘区间位置闸门防缓跌误读吸筹/B行为窗口仅今日bar/C对冲15分钟解锁）；n95: 开盘一小时暂定总纲——今日前15根5m bar三条件（净漂移≥±1.0×ATR5+累计仓差≥0.5%OI+贴沿≥70%/≤30%）凑齐→「暂定X·量仓先行·待确认」，仅正式定调前的中性段显示、不参与锁定、增仓组合才给方向（§178建议1）；n96: OI链路兜底——新浪分钟OI被拦设备上EM tick持仓5m槽回填当日bar（S.oiSlots）+oiHist（LS按合约分键留10日）跨日基准，n95 oiBase与deriveLive昨收持仓双链三级兜底，暂定票透出持仓口径标注 -->
+<!-- n103/104/105: 傅海棠供给链三件套——n103 月间价差温度计（近月−次月，S.dom补存次月价p+spreadHist建档10日，走势状态行新增📏行）；n104 上沿压力测试预警（regimeCalc pos20≥65%+oiHist连续2日增仓→走势状态行⚠️标注，只标状态不下突破结论）；n105 养殖利润窗口（现货自动价−成本线3.90常数，FS利润分档标「远月供给预期偏松/中性/偏紧」，成本线LS eggCostOverride可覆盖；大连玉米/豆粕东财接口实测无数据，自动报价源待升级） -->
 <!-- n102: 开盘灰条误报修复——_preOpen边界9:15改为9:00（大商所集合竞价8:55-9:00、9:00整开盘，n64f修复#5时点搞错），此前每个交易日9:00-9:15顶部误显示「休市中（开盘前）」灰条，与inSession()口径对齐 -->
 <!-- n101: 策略层漏洞审查修复（2处合约切换状态残留）：①applyContract/rolloverToNext 补清 S.oiSlots——5m持仓槽只带day不带合约，盘中切合约/换月后残留槽会把新合约当日bar用旧合约OI回填，逆转提醒/n95暂定总纲/deriveLive仓差全链误读；②biasLock（n94定调锁）加sym合约维度——切合约后旧合约定调锁不再沿用（旧格式无sym自动重置） -->
 <!-- n27: 方向总纲置顶横幅：多/空信号汇总卡提到页面最顶部（main外，移动端全Tab常显），复用biasSummary同一票箱对象与策略卡同帧更新（零口径差），无数据时自动隐藏；量化参考非预测非指令 --><!-- n28: 修复n27横幅只写内容不显示的bug（有数据分支补bb.style.display=''） --><!-- n29: P0推送包陈旧判定降级浏览器取数+分析口径红条；P1残缺行情chip守卫+非当日不算涨跌幅；P2鸡蛋时段切分inSession --><!-- n30: 修复备源日线d=0——toBars补t直读通道+oi字段名兼容（normalizeRaw→toBars契约断裂） --><!-- n31: 修复wyckoff对倒假放量z跨作用域ReferenceError（新鲜数据触发后analyze整体异常，S.A恒null） --><!-- n32: ①信号对账：系统信号自动快照(状态变化才存+30分钟检查点)+当日收盘/+45分钟双时点对赌+分组命中率/期望统计卡(纯本机localStorage) ②stalebox拆双时间戳(日线截至X/5分钟截至Y) ③陈旧态评级卡整组降透明度+「非实时」角标 --><!-- n33: n32审查加固：sigSnapshot空catch补console.warn（写入失败不再静默）+快照价isFinite守卫（NaN/0不入库污染统计） --><!-- n34: 复盘驱动四改：①动量过滤3日累计≥1.5%备用通道（连续小阴小阳单日擦边不再漏单边，×1权重降级）②S1破位跟进态（昨收破近5日低+反抽未收复→降权顺势）③对账卡日振幅对比（有信号日vs纯观望日，检验弃权代价）④横幅中性时明示多空对冲票数；标题去"手机离线版"（实为在线降级混合架构） --><!-- n35: n34审查修文案口径：①票箱降权通道误标"回测核心edge"→按momSrc分叉"扩样假设降级/回测核心edge" ②策略卡"破位跟进"与n23突破跟进撞词改"入场区"+降权通道qualNote不再称"顺势日（回测S1口径）"（等待触发分支同修） ③弃权文案cum3缺失改"3日累计数据不足"（不再断言未达标） --><!-- n36: renderStrategy 包 try/catch，崩溃时错误写入顶部横幅现场可见（早盘横幅+行情定性同时缺失定位用） -->
@@ -1938,7 +1939,7 @@ async function fetchDominance(){
     const j=emQt(await r.json());
     if((S.gen||0)!==_g) return;   /* n89: 已切合约，旧口径次月对比快照丢弃 */
     if(j&&j.p!==undefined){
-      S.dom={ next:nx, vol:+(j.vol||0), oi:+(j.ccl||0), t:Date.now() };
+      S.dom={ next:nx, vol:+(j.vol||0), oi:+(j.ccl||0), p:(j.p!==undefined?+j.p:null), t:Date.now() };   /* n103: 补存次月价 p，供月间价差温度计（复用同一次快照请求，零新增流量） */
     }
   }catch(e){ /* 静默：明细行显示待快照 */ }
 }
@@ -1957,6 +1958,22 @@ function dominanceTxt(){
    §185 取证：JD2701 全历史箱体期沿边试探81次=73%两日内收回；11月箱体段3次上沿试探0次有效。
    定位：全部为现状描述与流程降级机制，不构成方向预测或开仓指令（红线不变）。
    口径与 jd_today.js v6 输出字段（regime/reversalWatch）一致，页面与盘中推送同源互证。 */
+/* n103: 月间价差温度计（近月实时−次月快照，傅氏「预期差」观察）——只报读数与扩张/收敛状态，非预测；spreadHist 按日建档保留10日 */
+function spreadCalc(){
+  const d=S.dom; if(!d||!d.p||Date.now()-d.t>10*60*1000) return null;
+  const cur=(S.live&&S.live.price!=null&&S.live.isToday)?S.live.price:null;
+  if(cur==null) return null;
+  const diff=Math.round(cur-d.p), _td=bjStr(bj());
+  let h=LS.get('spreadHist',{});
+  if(h.c!==S.contract||h.nx!==d.next) h={c:S.contract,nx:d.next,pts:{}};
+  if(h.pts[_td]!==diff){ h.pts[_td]=diff;
+    const _ks=Object.keys(h.pts).sort();
+    for(let i=0;i<_ks.length-10;i++) delete h.pts[_ks[i]];
+    LS.set('spreadHist',h); }
+  const _ks2=Object.keys(h.pts).sort();
+  const _prev=_ks2.length>=2?h.pts[_ks2[_ks2.length-2]]:null;
+  return {diff,prev:_prev,next:d.next};
+}
 function regimeCalc(){
   const bars=S.bars.d||[];
   if(bars.length<22) return null;
@@ -1971,6 +1988,13 @@ function regimeCalc(){
   const pos20=(hi>lo)?Math.round(100*(px-lo)/(hi-lo)):50;
   const w5=closed.slice(-5);
   const streak5=w5.length===5&&w5.every(b=>+b.c<=hi&&+b.c>=lo);
+  /* n104: 上沿压力测试预警——pos20≥65% 且 oiHist 连续2日增仓（含今日盘中实时OI）；序列不足3日不触发，只标状态不下突破结论 */
+  let upPress=false;
+  try{
+    const _oh=LS.get('oiHist',{})[S.contract]||{};
+    const _ok=Object.keys(_oh).sort().slice(-3).map(function(k){return +_oh[k];});
+    upPress=pos20>=65&&_ok.length===3&&_ok[0]>_ok[1]&&_ok[1]>_ok[2];
+  }catch(e){}
   const state=px>hi?'上沿上方':(px<lo?'下沿下方':'箱体内');
   const dom=dominanceTxt();
   const swap=!!(dom&&dom.ratio>=0.5);
@@ -1978,7 +2002,7 @@ function regimeCalc(){
   if(state==='箱体内') gate='箱体期·默认震荡观望不出方向票（箱体期沿边试探 73% 两日内收回，n=81）；突破候选须增仓+放量+收盘站稳箱体沿三条件确认';
   else gate='突破候选·待确认：升级方向票须三条件——①增仓②放量③收盘站稳箱体沿不复回，且方向票与增仓方向一致（减仓驱动一律不成票）';
   if(swap) gate+='；⚠️换月迁移期（次月/当前OI '+dom.ratio.toFixed(2)+'）量仓失真，门槛再收紧一档';
-  return {state,hi,lo,px,pos20,streak5,gate,swap};
+  return {state,hi,lo,px,pos20,streak5,upPress,gate,swap};
 }
 function o3Check(){
   const bars=S.bars.d||[];
@@ -5465,7 +5489,10 @@ function bindUI(){
     if(st) st.innerHTML='<span style="color:var(--faint)">⚡自动档位（近20日收盘高低点+ATR14='+L.atr+'，数据截至 '+L.date+'） · 档位线 '+LO+' / '+HI+'（支撑带 '+BLO+'）'+distTxt+' · 锚状态：'+anchorTxt+n79Txt+'</span>';
     /* n100: 走势状态 regime 徽标（§185 n99 页面层）+ O3 同步确认器（§184 提案2）——只提示不驱动方向 */
     const RG=regimeCalc();
-    if(RG&&st) st.innerHTML+='<br><b style="color:var(--gold)">🧭 走势状态：'+RG.state+'</b>（20日收盘箱体 '+RG.lo+'–'+RG.hi+'，现价位于箱体 '+RG.pos20+'%'+(RG.streak5?'，近5日收盘全在箱体内':'')+'）· 方向票门槛：'+RG.gate;
+    if(RG&&st) st.innerHTML+='<br><b style="color:var(--gold)">🧭 走势状态：'+RG.state+'</b>（20日收盘箱体 '+RG.lo+'–'+RG.hi+'，现价位于箱体 '+RG.pos20+'%'+(RG.streak5?'，近5日收盘全在箱体内':'')+(RG.upPress?'，<b style="color:var(--warn)">⚠️上沿压力测试中（pos≥65%+连续2日增仓）</b>':'')+'）· 方向票门槛：'+RG.gate;
+    if(RG&&st){ const _sp=spreadCalc();   /* n103: 月间价差温度计行——近月实时−次月快照，只报读数与扩张/收敛，非预测 */
+      if(_sp){ const _spExp=_sp.prev==null?'（建档首日）':(_sp.diff>_sp.prev?'，较昨走扩':'，较昨收敛');
+        st.innerHTML+='<br><span style="color:var(--faint)">📏 月间价差（'+S.contract.toLowerCase()+'−'+String(_sp.next||'').toLowerCase()+'）：<b style="color:var(--gold)">'+(_sp.diff>0?'+':'')+_sp.diff+'</b>'+_spExp+'——近月旺季升水状态=傅氏「预期差」观察口径</span>'; } }
     const O3T=o3Render();
     if(O3T&&st) st.innerHTML+='<br>'+O3T;
     const tiers=[
@@ -5616,6 +5643,15 @@ function bindUI(){
       +(_autoSnap&&_autoSnap.spotErr?('　<b style="color:var(--warn)">⚠ 批发价自动源: '+_autoSnap.spotErr+'，已回退F9快照</b>'):'')
       +(_autoSnap&&_autoSnap.f9Err?('　<b style="color:var(--warn)">⚠ F9自动源: '+_autoSnap.f9Err+'，已回退人工快照</b>'):'')
       +'　<span style="color:var(--faint)">'+(AS?'商务部全国批发价口径（自动日更），与F9主产区18区均价口径有差异':(F9?'F9主产区18区口径（spot18.json 自动日更，TDX表11-17人工对照一致）；F9基差=现货×1000−结算价':'F9基差=现货×1000−结算价（结算口径），页面上方期现基差=现货×1000−实时价（实时口径），两者基准不同不可直接比较'))+'</span>';
+    /* n105: 养殖利润窗口（傅氏供给链观察）——现货价(自动)−斤蛋成本线(配置常数)，只标供给预期状态非预测。
+       成本线模型：料蛋比2.25×[玉米0.62+豆粕0.23+预混麸皮0.15×1.2元]+非饲料0.85 ≈3.9元/斤（2026-11口径，玉米≈2700/豆粕≈2900元/吨时代价）。
+       慢变量（月级）：饲料行情大变时改 LS eggCostOverride（3~6元/斤区间生效）或改此常数。东财公开接口无大连玉米/豆粕快照（实测114域仅鸡蛋系、searchapi只回CBOT），自动报价源待找后再升级。 */
+    const EGG_COST=(function(){ var _ov=LS.get('eggCostOverride',null); return (_ov&&_ov>3&&_ov<6)?+_ov:3.90; })();
+    if(spotShow!=null&&isFinite(spotShow)){
+      const _ep=Math.round((spotShow-EGG_COST)*100)/100;
+      const _epTxt=_ep>0.30?'盈利偏厚 → 远月供给预期偏松（补栏积极）':(_ep>=0?'微利/近成本线 → 远月供给预期中性':'亏损/成本线下 → 远月供给预期偏紧（淘汰加速/少补栏）');
+      el.innerHTML+='　🥚 养殖利润窗口：现货 <b>'+spotShow.toFixed(2)+'</b> − 成本线 <b>'+EGG_COST.toFixed(2)+'</b> = 斤蛋利润 <b style="color:'+(_ep>0.3?'var(--up)':(_ep>=0?'var(--gold)':'var(--dn)'))+'">'+(_ep>0?'+':'')+_ep.toFixed(2)+'</b> 元/斤（'+_epTxt+'；成本线=配置常数口径非实时饲料报价，仅供给预期状态标注）';
+    }
     if(wr){ const _wd2=Math.floor((bj() - new Date(WRSNAP.date+'T15:00:00+08:00'))/86400000); wr.innerHTML=(_wd2>=2?'<b style="color:var(--warn)">⚠ 仓单快照已'+_wd2+'天未更新</b>　':'')+'🏷 注册仓单 <b>'+WRSNAP.total+'</b> 张（'+WRSNAP.note+'）· '+WRSNAP.warn+'　<span style="color:var(--faint)">快照 '+WRSNAP.date+'，DCE厂库标准仓单</span>'; }
     const rk=$('rankSnapTxt');
     if(rk){
