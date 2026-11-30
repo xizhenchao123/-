@@ -31,6 +31,7 @@
 <!-- n23: AI策略输出去摆设化：新增日内顺势破位跟进口径（回测S1打法——前日|涨跌|≥0.5%方向过滤+触发位±0.3×ATR跟进区+TP1.2×ATR/SL1.5×ATR+45m时间止损/14:15停新仓/大阳未高开降级），区间等待态改为"等待突破触发"预案；不新增打分计算、不改评级/一票否决 -->
 <!-- n24: 策略卡审查修复：①删空头侧开盘降级（回测大阴+不低开=最优分支+6.23，原逻辑反向误伤）②新增过冲态（价格越过跟进区→"已突破跟进区·不追单"，替代误导性"等待触发"）③盈亏比硬警告条三分流（顺势接管撤红条/等待态黄色衔接/非顺势保留），存档镜像同步五态口径 -->
 <!-- n25: 方向总纲：策略卡顶部新增"今日偏多/偏空/中性"汇总信号——biasSummary透明票箱（多周期共振1票+威科夫量仓1票+现货供需1票+动量方向过滤2票），净差取号偏多/偏空、0中性（n94 简化，原±1略偏档并入）；n94: 盘中滞回锁定（当日首次定调即锁，LS biasLock），消除盘中略偏空↔略偏多来回跳；n94b: 放宽为反向净差≥1且持续≥15分钟才翻面（防僵化+去抖）；不新增计算指标只做加总；存档镜像qual带【今日X】前缀；n94c: 量仓票三修（A横盘区间位置闸门防缓跌误读吸筹/B行为窗口仅今日bar/C对冲15分钟解锁）；n95: 开盘一小时暂定总纲——今日前15根5m bar三条件（净漂移≥±1.0×ATR5+累计仓差≥0.5%OI+贴沿≥70%/≤30%）凑齐→「暂定X·量仓先行·待确认」，仅正式定调前的中性段显示、不参与锁定、增仓组合才给方向（§178建议1）；n96: OI链路兜底——新浪分钟OI被拦设备上EM tick持仓5m槽回填当日bar（S.oiSlots）+oiHist（LS按合约分键留10日）跨日基准，n95 oiBase与deriveLive昨收持仓双链三级兜底，暂定票透出持仓口径标注 -->
+<!-- n106: 方向翻面熔断（用户拍板「首方向+最多1次翻转」：横盘震荡日总纲15分钟一翻、忙别时瞥见反向提示就慌）——①当日方向值最多变更1次，第2次方向变更触发（反向去抖满15分钟/中性往返后给出不同方向）不再翻面，当日锁「中性震荡·震荡日」到收盘（biasLock加flips/chop，n94c解锁记prev防中性往返绕开上限）；②震荡日锁后n95暂定总纲停发；③逆转观察横幅降级为弱提示并注明「总纲未变更」（§57：方向反复日=日内无edge日） -->
 <!-- n103/104/105: 傅海棠供给链三件套——n103 月间价差温度计（近月−次月，S.dom补存次月价p+spreadHist建档10日，走势状态行新增📏行）；n104 上沿压力测试预警（regimeCalc pos20≥65%+oiHist连续2日增仓→走势状态行⚠️标注，只标状态不下突破结论）；n105 养殖利润窗口（现货自动价−成本线3.90常数，FS利润分档标「远月供给预期偏松/中性/偏紧」，成本线LS eggCostOverride可覆盖；大连玉米/豆粕东财接口实测无数据，自动报价源待升级） -->
 <!-- n102: 开盘灰条误报修复——_preOpen边界9:15改为9:00（大商所集合竞价8:55-9:00、9:00整开盘，n64f修复#5时点搞错），此前每个交易日9:00-9:15顶部误显示「休市中（开盘前）」灰条，与inSession()口径对齐 -->
 <!-- n101: 策略层漏洞审查修复（2处合约切换状态残留）：①applyContract/rolloverToNext 补清 S.oiSlots——5m持仓槽只带day不带合约，盘中切合约/换月后残留槽会把新合约当日bar用旧合约OI回填，逆转提醒/n95暂定总纲/deriveLive仓差全链误读；②biasLock（n94定调锁）加sym合约维度——切合约后旧合约定调锁不再沿用（旧格式无sym自动重置） -->
@@ -2109,8 +2110,11 @@ function renderRevbar(){
   const _hm=bjHM();
   const r=(!isWeekday()||_hm>1500)?null:reversalWatchCalc();
   if(!r){ el.style.display='none'; el.dataset.on=''; return; }
-  el.innerHTML='<b>⚠️ 该反转观察（'+r.kind+'）</b>：'+esc(r.why)+'；仓差性质：'+r.oiNature+'。原方向证据失效，方向票降级待确认；是否反转以「增仓+方向一致+收盘确认」为准（午后为逆转高发段，历史全天同向率仅约53%）。仅为主动方现状对比描述，非预测非指令。';
-  el.style.display='block'; el.dataset.on='1';
+  const _chop=!!window._biasChop;   /* n106: 震荡日锁时逆转横幅降级为弱提示——总纲未变更，仅盘面观察 */
+  el.innerHTML=_chop
+    ?'<b style="color:var(--faint)">👀 盘面观察·总纲未变更（震荡日锁）</b>：<span style="color:var(--dim)">'+esc(r.kind)+'</span>——'+esc(r.why)+'；'+r.oiNature+'。今日总纲已按震荡日锁定（方向不再翻面），本条仅为盘面观察提醒；是否反转以「增仓+方向一致+收盘确认」为准，明日开盘重新定调。仅为主动方现状对比描述，非预测非指令。'
+    :'<b>⚠️ 该反转观察（'+r.kind+'）</b>：'+esc(r.why)+'；仓差性质：'+r.oiNature+'。原方向证据失效，方向票降级待确认；是否反转以「增仓+方向一致+收盘确认」为准（午后为逆转高发段，历史全天同向率仅约53%）。仅为主动方现状对比描述，非预测非指令。';
+  el.style.display='block'; el.dataset.on='1'; el.style.opacity=_chop?'0.72':'';
 }
 /* n51b: 一键换月四件套——OI比≥1.2 预警升级为可点按钮。
    四件套：①切次月合约 ②重载全部K线/分析 ③旧合约台账封存（rollLog 追加迁出记录，台账数据本身按日期天然保留不删） ④趋势锚一致性检查：
@@ -3363,13 +3367,20 @@ function biasSummary(A,BP){
      ①档位简化：偏多/偏空/中性震荡三档直答（原±1略偏档并入，强弱细节仍由票数标签+票箱明细披露）；
      ②盘中滞回锁定：9:00-15:00（含午休）当日首次有效定调即锁定（LS biasLock={d,side}），
        反向净差≥1且持续≥15分钟才翻面（n94b 放宽+去抖）；对冲（净差0）持续15分钟解锁为中性震荡（n94c，不再焊死旧定调；计时期间仍显示锁定定调，票箱读数与n80口径差提示照常实时）；
-       15:00后/次日直接用现算终值并重新定调。 */
+       15:00后/次日直接用现算终值并重新定调。
+     n106: 方向翻面熔断（2026-11-30 用户拍板「首方向+最多1次翻转」：横盘震荡日总纲15分钟一翻、忙别时瞥见反向提示就慌）——
+       ①当日方向值最多变更1次：首定调后，第2次方向变更触发（反向去抖满15分钟 / 中性往返后给出不同方向）不再翻面，
+         改为当日锁「中性震荡·震荡日」直到收盘（_lk.chop），次日开盘自然重置；
+       ②经中性往返的方向变更同样计数（n94c解锁记prev→重新定调不绕开上限），回到原方向不计；
+       ③震荡日锁后 n95 暂定总纲停发、逆转观察横幅降级为弱提示并注明「总纲未变更」（§57：方向反复日=日内无edge日，观望/轻仓更诚实）。 */
   const rawSide= net>0?'偏多':(net<0?'偏空':'中性震荡');
   const _td94=bjStr(bj()), _hm94=bjDateHM(bj());
-  let side=rawSide, locked=false;
+  let side=rawSide, locked=false, _chop94=false;
   if(_hm94>=900&&_hm94<=1500){
     let _lk=LS.get('biasLock',null);
-    if(!_lk||_lk.d!==_td94||_lk.sym!==S.contract) _lk={d:_td94,sym:S.contract,side:null};   /* n101: 加合约维度——盘中切合约/换月后旧合约定调锁不得沿用（旧格式无sym自动视为不匹配重置） */
+    if(!_lk||_lk.d!==_td94||_lk.sym!==S.contract) _lk={d:_td94,sym:S.contract,side:null,flips:0,chop:false};   /* n101: 加合约维度——盘中切合约/换月后旧合约定调锁不得沿用（旧格式无sym自动视为不匹配重置）；n106: 加 flips/chop 熔断字段 */
+    if(_lk.chop){ side='中性震荡'; _chop94=true; }   /* n106: 震荡日锁——当日翻面额度已用完，余下时间不再给方向 */
+    else{
     const _ld=_lk.side==='偏多'?1:(_lk.side==='偏空'?-1:0);
     const _rd=net>0?1:(net<0?-1:0);
     if(_ld!==0){
@@ -3378,21 +3389,31 @@ function biasSummary(A,BP){
            但反向读数须持续≥15分钟（3根5m bar）才执行翻面——去抖防量仓票/60m未收盘bar在边界上把定调打回来又打回去 */
         const _opp=-_ld, _now=Date.now();
         if(_lk.cand!==_opp){ _lk.cand=_opp; _lk.ts=_now; LS.set('biasLock',_lk); }
-        else if(_now-(_lk.ts||0)>=15*60*1000){ side=rawSide; _lk.side=rawSide; _lk.cand=null; LS.set('biasLock',_lk); }
+        else if(_now-(_lk.ts||0)>=15*60*1000){
+          if((_lk.flips||0)>=1){ side='中性震荡'; _lk.side=null; _lk.chop=true; _lk.cand=null; _chop94=true; LS.set('biasLock',_lk); }   /* n106: 翻面额度已用完→震荡日锁到收盘 */
+          else { side=rawSide; _lk.side=rawSide; _lk.flips=(_lk.flips||0)+1; _lk.hadSide=true; _lk.cand=null; LS.set('biasLock',_lk); }
+        }
         else { side=_lk.side; locked=true; }   /* n94b: 反向证据未满15分钟：维持定调并继续计时 */
       } else if(_rd===0){
         /* n94c: 对冲解锁——锁定后票箱转中性（对冲）持续≥15分钟 → 显示回中性震荡，不再焊死旧定调
            （11-26教训：早盘错误定调锁死后，票箱转对冲仍全天显示旧方向；对冲=票箱证据已不再支持原定调）。
-           复用 cand 通道存 'N'；计时期间仍显示锁定定调（locked=true） */
+           复用 cand 通道存 'N'；计时期间仍显示锁定定调（locked=true）；n106: 解锁前记 prev 方向，中性往返重新定调时计入翻面额度 */
         const _now=Date.now();
         if(_lk.cand!=='N'){ _lk.cand='N'; _lk.ts=_now; LS.set('biasLock',_lk); }
-        else if(_now-(_lk.ts||0)>=15*60*1000){ side='中性震荡'; _lk.side=null; _lk.cand=null; LS.set('biasLock',_lk); }
+        else if(_now-(_lk.ts||0)>=15*60*1000){ side='中性震荡'; _lk.prev=_lk.side; _lk.side=null; _lk.hadSide=true; _lk.cand=null; LS.set('biasLock',_lk); }
         else { side=_lk.side; locked=true; }
       } else {
         if(_lk.cand){ _lk.cand=null; LS.set('biasLock',_lk); }   /* n94b: 反向证据消失（回到同向）：去抖计时作废 */
         if(_rd!==_ld){ side=_lk.side; locked=true; }   /* n94: 同向读数维持锁定显示 */
       }
-    } else if(rawSide!=='中性震荡'){ _lk.side=rawSide; _lk.cand=null; LS.set('biasLock',_lk); }   /* n94: 当日首次定调即锁定 */
+    } else if(rawSide!=='中性震荡'){
+      /* n94: 当日首次定调即锁定；n106: 中性往返后重新定调——与今日原方向不同=计入翻面额度，额度用完→震荡日锁；回到原方向不计数 */
+      if(_lk.hadSide&&_lk.prev&&_lk.prev!==rawSide){
+        if((_lk.flips||0)>=1){ _lk.side=null; _lk.chop=true; _chop94=true; side='中性震荡'; LS.set('biasLock',_lk); }
+        else { _lk.side=rawSide; _lk.flips=(_lk.flips||0)+1; _lk.cand=null; _lk.hadSide=true; LS.set('biasLock',_lk); }
+      } else { _lk.side=rawSide; _lk.cand=null; _lk.hadSide=true; LS.set('biasLock',_lk); }
+    }
+    }
   }
   /* n95: 开盘一小时暂定总纲（2026-11-26收盘复盘§178建议，用户拍板上线）——方向总纲前瞻性：
      首小时三条件（净漂移方向+累计仓差≥0.5%OI+贴区间沿）凑齐时，在正式定调出现前先给「暂定X·量仓先行·待确认」。
@@ -3401,7 +3422,7 @@ function biasSummary(A,BP){
      减仓属离场/回补性质不给暂定方向）；⑤失效条件=反向三条件成立、正式定调出现、跨日窗口重置；⑥分钟OI缺失（EM备源无每bar持仓）时弃权。
      红线不变：暂定方向=首小时量仓现状描述（谁在主动），非涨跌预测。 */
   out.prov=null;
-  if(_hm94>=900&&_hm94<=1500&&!locked&&rawSide==='中性震荡'){
+  if(_hm94>=900&&_hm94<=1500&&!locked&&!_chop94&&rawSide==='中性震荡'){   /* n106: 震荡日锁后暂定总纲停发 */
     const _m5s=(S.bars&&S.bars.m5)?S.bars.m5:[];
     let _tds95=_m5s.filter(b=>bjStr(new Date(b.t))===_td94);
     /* n96: 原始口径取样（回填前）——原始bar[14].oi>0=新浪每bar持仓在，全链无近似；否则走EM槽回填 */
@@ -3448,7 +3469,7 @@ function biasSummary(A,BP){
     }
   }
   if(out.prov){ side=out.prov.side; }
-  out.side=side; out.rawSide=rawSide; out.net=net; out.locked=locked;
+  out.side=side; out.rawSide=rawSide; out.net=net; out.locked=locked; out.chop=_chop94;   /* n106: 震荡日锁标记供渲染层使用 */
   return out;
 }
 
@@ -4529,6 +4550,7 @@ function renderStrategyInner(){
   }
   /* n25 方向总纲：四票汇总（趋势/量仓/供需各1票，动量过滤2票），净差取号→偏多/偏空/中性震荡（n94 三档+盘中锁定） */
   const bCls=BIAS.side.indexOf('偏多')>=0?C.up:(BIAS.side.indexOf('偏空')>=0?C.dn:'var(--dim)');
+  window._biasChop=!!BIAS.chop;   /* n106: 供逆转横幅降级判断（renderRevbar 60秒轮询独立作用域取不到局部BIAS） */
   if(alignHtml) rows.push(alignHtml);   /* n47: 顺/逆势一致性提示紧跟总纲 */
   /* n59: 决策口诀图例——锚×票箱×日内四象限速查（纯展示，不参与计算） */
   rows.push(`<tr><td colspan="2" style="background:rgba(120,120,140,.07);border:1px dashed var(--line);border-radius:6px;padding:6px 10px"><b style="font-size:12px">📋 决策口诀速查</b>　<span style="color:var(--faint);font-size:11px">页面结论永远以本卡上方各行实时计算为准，本表只帮快速定位</span><table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:4px">
@@ -4540,7 +4562,8 @@ function renderStrategyInner(){
 <tr><td style="padding:2px 4px;color:var(--dim)">都中性 / 混乱（横·区间）</td><td style="padding:2px 4px">空仓也是仓位，按区间上下沿高抛低吸或观望</td></tr>
 </table></td></tr>`);
   const _lk94=BIAS.locked?`<span style="color:var(--faint);font-size:11px">〔n94 定调锁定：现票箱读数${BIAS.rawSide}（净差${BIAS.net>0?'+':''}${BIAS.net}），反向或对冲持续15分钟才改判（n94c）〕</span>　`:'';
-  rows.push(`<tr><td><b>🎯 方向总纲</b></td><td><b style="color:${bCls};font-size:13px">今日${BIAS.side}</b>　${_lk94}<span class="tag">多 ${BIAS.long} 票</span><span class="tag">空 ${BIAS.short} 票</span>　<span style="color:var(--faint);font-size:11px">${BIAS.votes.map(v=>'『'+v[0]+'』'+esc(v[1])).join('；')}</span><br><span style="color:var(--faint)">方向倾向=既有信号的透明加总（量化参考，非预测非指令）；能否开仓仍以下方行情定性+一票否决为准。</span></td></tr>`);
+  const _chopTag94=BIAS.chop?`<span style="color:var(--warn);font-size:11px">〔n106 震荡日锁：今日方向已变更1次，余下时间锁「中性震荡」不再翻面，明日开盘重新定调；§57：方向反复日=日内无edge，观望/轻仓更诚实〕</span>　`:'';
+  rows.push(`<tr><td><b>🎯 方向总纲</b></td><td><b style="color:${bCls};font-size:13px">今日${BIAS.side}</b>　${_chopTag94}${_lk94}<span class="tag">多 ${BIAS.long} 票</span><span class="tag">空 ${BIAS.short} 票</span>　<span style="color:var(--faint);font-size:11px">${BIAS.votes.map(v=>'『'+v[0]+'』'+esc(v[1])).join('；')}</span><br><span style="color:var(--faint)">方向倾向=既有信号的透明加总（量化参考，非预测非指令）；能否开仓仍以下方行情定性+一票否决为准。</span></td></tr>`);
   /* n95: 暂定总纲明细——量仓先行票的证据与失效说明（首小时现状描述，非预测；正式定调出现后自动让位） */
   if(BIAS.prov){
     const _p95=BIAS.prov;
@@ -4598,13 +4621,14 @@ function renderStrategyInner(){
       if(_gb){ _gb.style.opacity='1'; }
       $('biasWhy').innerHTML='<span style="color:var(--risk)"><b>'+esc(_vetoTxt)+'</b>——方向票箱仍显示于下方仅供参考，最终结论以一票否决为准（n63b）。</span><br>'+$('biasWhy').innerHTML;
     } else {
-    $('biasSide').textContent='今日'+BIAS.side; $('biasSide').style.color=bCls;
+    const _chopTag27=BIAS.chop?'　<span style="color:var(--faint);font-size:11px">〔震荡日锁·今日不再翻方向〕</span>':'';   /* n106 */
+    $('biasSide').innerHTML='今日'+BIAS.side+_chopTag27; $('biasSide').style.color=bCls;
     /* n47: 横幅加大周期锚前置标签——先给趋势语境再看日内方向 */
     const _ta=trendAnchor();
     if(_ta){
       const _t=_ta.dir==='up'?'🧭 大周期↑':(_ta.dir==='down'?'🧭 大周期↓':'🧭 大周期→');
       const _c=_ta.dir==='up'?C.up:(_ta.dir==='down'?C.dn:'var(--warn)');
-      $('biasSide').innerHTML=`<span style="color:${_c};font-size:13px">${_t}</span> 　今日`+BIAS.side;
+      $('biasSide').innerHTML=`<span style="color:${_c};font-size:13px">${_t}</span> 　今日`+BIAS.side+_chopTag27;
     }
     const tl=$('biasTagL'), ts=$('biasTagS');
     tl.style.display=BIAS.long>0?'':'none'; tl.textContent='多 '+BIAS.long+' 票';
