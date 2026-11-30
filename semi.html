@@ -1960,7 +1960,11 @@ function dominanceTxt(){
    口径与 jd_today.js v6 输出字段（regime/reversalWatch）一致，页面与盘中推送同源互证。 */
 /* n103: 月间价差温度计（近月实时−次月快照，傅氏「预期差」观察）——只报读数与扩张/收敛状态，非预测；spreadHist 按日建档保留10日 */
 function spreadCalc(){
-  const d=S.dom; if(!d||!d.p||Date.now()-d.t>10*60*1000) return null;
+  const d=S.dom; if(!d||!d.p) return null;
+  /* 时效放宽（n103b）：当日快照在 15:00 前持续可用（午休期次月无成交、快照本就不变），收盘后 10 分钟过期；非今日快照不用 */
+  const _dt=new Date(d.t);
+  if(bjStr(_dt)!==bjStr(bj())) return null;
+  if(bjHM()>=1500&&Date.now()-d.t>10*60*1000) return null;
   const cur=(S.live&&S.live.price!=null&&S.live.isToday)?S.live.price:null;
   if(cur==null) return null;
   const diff=Math.round(cur-d.p), _td=bjStr(bj());
@@ -5493,13 +5497,6 @@ function bindUI(){
     if(RG&&st){ const _sp=spreadCalc();   /* n103: 月间价差温度计行——近月实时−次月快照，只报读数与扩张/收敛，非预测 */
       if(_sp){ const _spExp=_sp.prev==null?'（建档首日）':(_sp.diff>_sp.prev?'，较昨走扩':'，较昨收敛');
         st.innerHTML+='<br><span style="color:var(--faint)">📏 月间价差（'+S.contract.toLowerCase()+'−'+String(_sp.next||'').toLowerCase()+'）：<b style="color:var(--gold)">'+(_sp.diff>0?'+':'')+_sp.diff+'</b>'+_spExp+'——近月旺季升水状态=傅氏「预期差」观察口径</span>'; } }
-    if(RG&&st){   /* n105: 养殖利润窗口（傅氏供给链观察）挂走势状态可见区——原挂 basisSnapTxt 在隐藏配置卡内不显示（browser 实测修正）。
-      成本线模型：料蛋比2.25×[玉米0.62+豆粕0.23+预混麸皮0.15×1.2元]+非饲料0.85 ≈3.9元/斤（2026-11口径，玉米≈2700/豆粕≈2900元/吨时代价）；慢变量（月级），饲料行情大变时改 LS eggCostOverride（3~6元/斤生效）。东财公开接口无大连玉米/豆粕快照（实测114域仅鸡蛋系、searchapi只回CBOT），自动报价源待升级。 */
-      const _eggc=(function(){ var _ov=LS.get('eggCostOverride',null); return (_ov&&_ov>3&&_ov<6)?+_ov:3.90; })();
-      const _spj=(function(){ if(typeof _autoSnap!=='undefined'&&_autoSnap&&_autoSnap.spot!=null) return +_autoSnap.spot; if(typeof F9!=='undefined'&&F9&&F9.spot!=null) return +F9.spot; if(typeof BASISSNAP!=='undefined'&&BASISSNAP&&BASISSNAP.spot!=null) return +BASISSNAP.spot; return null; })();
-      if(_spj!=null&&isFinite(_spj)){ const _ep=Math.round((_spj-_eggc)*100)/100;
-        const _epTxt=_ep>0.30?'盈利偏厚 → 远月供给预期偏松（补栏积极）':(_ep>=0?'微利/近成本线 → 远月供给预期中性':'亏损/成本线下 → 远月供给预期偏紧（淘汰加速/少补栏）');
-        st.innerHTML+='<br><span style="color:var(--faint)">🥚 养殖利润窗口：现货 <b>'+_spj.toFixed(2)+'</b> − 成本线 <b>'+_eggc.toFixed(2)+'</b> = 斤蛋利润 <b style="color:'+(_ep>0.3?'var(--up)':(_ep>=0?'var(--gold)':'var(--dn)'))+'">'+(_ep>0?'+':'')+_ep.toFixed(2)+'</b> 元/斤（'+_epTxt+'；成本线=配置常数口径非实时饲料报价，仅供给预期状态标注）</span>'; } }
     const O3T=o3Render();
     if(O3T&&st) st.innerHTML+='<br>'+O3T;
     const tiers=[
@@ -5650,6 +5647,14 @@ function bindUI(){
       +(_autoSnap&&_autoSnap.spotErr?('　<b style="color:var(--warn)">⚠ 批发价自动源: '+_autoSnap.spotErr+'，已回退F9快照</b>'):'')
       +(_autoSnap&&_autoSnap.f9Err?('　<b style="color:var(--warn)">⚠ F9自动源: '+_autoSnap.f9Err+'，已回退人工快照</b>'):'')
       +'　<span style="color:var(--faint)">'+(AS?'商务部全国批发价口径（自动日更），与F9主产区18区均价口径有差异':(F9?'F9主产区18区口径（spot18.json 自动日更，TDX表11-17人工对照一致）；F9基差=现货×1000−结算价':'F9基差=现货×1000−结算价（结算口径），页面上方期现基差=现货×1000−实时价（实时口径），两者基准不同不可直接比较'))+'</span>';
+    /* n105: 养殖利润窗口（傅氏供给链观察）——挂走势状态可见区 st（此处 _autoSnap/F9/spotShow 均已声明；曾挂 basisSnapTxt 在隐藏配置卡内不显示、曾移 planStateTxt 块但 _autoSnap TDZ typeof 抛错被静默吞，终定此处）。
+      成本线模型：料蛋比2.25×[玉米0.62+豆粕0.23+预混麸皮0.15×1.2元]+非饲料0.85 ≈3.9元/斤（2026-11口径）；慢变量（月级），饲料行情大变时改 LS eggCostOverride（3~6元/斤生效）。东财公开接口无大连玉米/豆粕快照（实测114域仅鸡蛋系、searchapi只回CBOT），自动报价源待升级。 */
+    if(st&&spotShow!=null&&isFinite(spotShow)){
+      const _eggc=(function(){ var _ov=LS.get('eggCostOverride',null); return (_ov&&_ov>3&&_ov<6)?+_ov:3.90; })();
+      const _ep=Math.round((spotShow-_eggc)*100)/100;
+      const _epTxt=_ep>0.30?'盈利偏厚 → 远月供给预期偏松（补栏积极）':(_ep>=0?'微利/近成本线 → 远月供给预期中性':'亏损/成本线下 → 远月供给预期偏紧（淘汰加速/少补栏）');
+      st.innerHTML+='<br><span style="color:var(--faint)">🥚 养殖利润窗口：现货 <b>'+spotShow.toFixed(2)+'</b> − 成本线 <b>'+_eggc.toFixed(2)+'</b> = 斤蛋利润 <b style="color:'+(_ep>0.3?'var(--up)':(_ep>=0?'var(--gold)':'var(--dn)'))+'">'+(_ep>0?'+':'')+_ep.toFixed(2)+'</b> 元/斤（'+_epTxt+'；成本线=配置常数口径非实时饲料报价，仅供给预期状态标注）</span>';
+    }
     if(wr){ const _wd2=Math.floor((bj() - new Date(WRSNAP.date+'T15:00:00+08:00'))/86400000); wr.innerHTML=(_wd2>=2?'<b style="color:var(--warn)">⚠ 仓单快照已'+_wd2+'天未更新</b>　':'')+'🏷 注册仓单 <b>'+WRSNAP.total+'</b> 张（'+WRSNAP.note+'）· '+WRSNAP.warn+'　<span style="color:var(--faint)">快照 '+WRSNAP.date+'，DCE厂库标准仓单</span>'; }
     const rk=$('rankSnapTxt');
     if(rk){
