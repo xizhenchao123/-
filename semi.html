@@ -1356,7 +1356,7 @@ window.__TRAE_PUSH_INLINE__={
     <div class="card tm tj" id="planCard">
       <h3>锚信号应对预案 <span class="tag">每日开盘复检对照</span></h3>
       <div class="basisbox" id="planBox" style="border-color:var(--warn);background:rgba(230,162,60,.05)">
-        🎯 <b>锚信号应对预案（纯展示，每日开盘复检对照执行）</b>　<span id="planStateTxt" style="font-size:11px"></span><br>
+        🎯 <b>锚信号应对预案（纯展示，每日开盘复检对照执行）</b>　<span id="planStateTxt" style="font-size:11px"></span><span id="planProfitTxt" style="font-size:11px"></span><br>
         <span id="planTxt" style="font-size:12px;line-height:1.8">快照未载入</span>
       </div>
     </div>
@@ -1906,7 +1906,7 @@ function mainBarRecheck(){
 }
 async function fetchDominance(){
   /* n83: 休市停发——换月徽标是盘中监控用途，收盘后停止轮询（S.dom 缓存10分钟过期后徽标自然消隐），全天请求量约省2/3 */
-  if(S.mode!=='live') return;
+  if(S.mode!=='live'){ const _hm2=bjHM(); if(!(_hm2>=1130&&_hm2<1330)) return; }   /* n103b: 午休窗口也抓次月快照（次月无成交、抓一次即稳定），否则午休打开页面 S.dom 全空→价差温度计/换月徽标消失（browser 12:15 实测） */
   /* n88: 轻量主力复查（10分钟一次）：只探缓存列表 OI 前3 + 当前合约，易主则刷新下拉与提示条；auto 模式盘中不静默跳合约，由提示条一键确认 */
   if(!S.cmapTick||Date.now()-S.cmapTick>10*60*1000){
     S.cmapTick=Date.now();
@@ -5647,14 +5647,16 @@ function bindUI(){
       +(_autoSnap&&_autoSnap.spotErr?('　<b style="color:var(--warn)">⚠ 批发价自动源: '+_autoSnap.spotErr+'，已回退F9快照</b>'):'')
       +(_autoSnap&&_autoSnap.f9Err?('　<b style="color:var(--warn)">⚠ F9自动源: '+_autoSnap.f9Err+'，已回退人工快照</b>'):'')
       +'　<span style="color:var(--faint)">'+(AS?'商务部全国批发价口径（自动日更），与F9主产区18区均价口径有差异':(F9?'F9主产区18区口径（spot18.json 自动日更，TDX表11-17人工对照一致）；F9基差=现货×1000−结算价':'F9基差=现货×1000−结算价（结算口径），页面上方期现基差=现货×1000−实时价（实时口径），两者基准不同不可直接比较'))+'</span>';
-    /* n105: 养殖利润窗口（傅氏供给链观察）——直挂 #planStateTxt 可见区（getElementById 免作用域依赖：st 是其他块级作用域局部变量，跨块引用曾抛 st is not defined 中断渲染链）。
+    /* n105: 养殖利润窗口（傅氏供给链观察）——写专用元素 #planProfitTxt（整体赋值防双份；曾用 += 挂 planStateTxt 被异步 regime 块整体重绘覆盖+现货块执行两次写双份）。
       成本线模型：料蛋比2.25×[玉米0.62+豆粕0.23+预混麸皮0.15×1.2元]+非饲料0.85 ≈3.9元/斤（2026-11口径）；慢变量（月级），饲料行情大变时改 LS eggCostOverride（3~6元/斤生效）。东财公开接口无大连玉米/豆粕快照（实测114域仅鸡蛋系、searchapi只回CBOT），自动报价源待升级。 */
-    const _stEl=document.getElementById('planStateTxt');
-    if(_stEl&&spotShow!=null&&isFinite(spotShow)){
-      const _eggc=(function(){ var _ov=LS.get('eggCostOverride',null); return (_ov&&_ov>3&&_ov<6)?+_ov:3.90; })();
-      const _ep=Math.round((spotShow-_eggc)*100)/100;
-      const _epTxt=_ep>0.30?'盈利偏厚 → 远月供给预期偏松（补栏积极）':(_ep>=0?'微利/近成本线 → 远月供给预期中性':'亏损/成本线下 → 远月供给预期偏紧（淘汰加速/少补栏）');
-      _stEl.innerHTML+='<br><span style="color:var(--faint)">🥚 养殖利润窗口：现货 <b>'+spotShow.toFixed(2)+'</b> − 成本线 <b>'+_eggc.toFixed(2)+'</b> = 斤蛋利润 <b style="color:'+(_ep>0.3?'var(--up)':(_ep>=0?'var(--gold)':'var(--dn)'))+'">'+(_ep>0?'+':'')+_ep.toFixed(2)+'</b> 元/斤（'+_epTxt+'；成本线=配置常数口径非实时饲料报价，仅供给预期状态标注）</span>';
+    const _pfEl=document.getElementById('planProfitTxt');
+    if(_pfEl){
+      if(spotShow!=null&&isFinite(spotShow)){
+        const _eggc=(function(){ var _ov=LS.get('eggCostOverride',null); return (_ov&&_ov>3&&_ov<6)?+_ov:3.90; })();
+        const _ep=Math.round((spotShow-_eggc)*100)/100;
+        const _epTxt=_ep>0.30?'盈利偏厚 → 远月供给预期偏松（补栏积极）':(_ep>=0?'微利/近成本线 → 远月供给预期中性':'亏损/成本线下 → 远月供给预期偏紧（淘汰加速/少补栏）');
+        _pfEl.innerHTML='<br>🥚 养殖利润窗口：现货 <b>'+spotShow.toFixed(2)+'</b> − 成本线 <b>'+_eggc.toFixed(2)+'</b> = 斤蛋利润 <b style="color:'+(_ep>0.3?'var(--up)':(_ep>=0?'var(--gold)':'var(--dn)'))+'">'+(_ep>0?'+':'')+_ep.toFixed(2)+'</b> 元/斤（'+_epTxt+'；成本线=配置常数口径非实时饲料报价，仅供给预期状态标注）';
+      }else{ _pfEl.innerHTML=''; }
     }
     if(wr){ const _wd2=Math.floor((bj() - new Date(WRSNAP.date+'T15:00:00+08:00'))/86400000); wr.innerHTML=(_wd2>=2?'<b style="color:var(--warn)">⚠ 仓单快照已'+_wd2+'天未更新</b>　':'')+'🏷 注册仓单 <b>'+WRSNAP.total+'</b> 张（'+WRSNAP.note+'）· '+WRSNAP.warn+'　<span style="color:var(--faint)">快照 '+WRSNAP.date+'，DCE厂库标准仓单</span>'; }
     const rk=$('rankSnapTxt');
