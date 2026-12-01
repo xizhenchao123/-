@@ -31,6 +31,7 @@
 <!-- n23: AI策略输出去摆设化：新增日内顺势破位跟进口径（回测S1打法——前日|涨跌|≥0.5%方向过滤+触发位±0.3×ATR跟进区+TP1.2×ATR/SL1.5×ATR+45m时间止损/14:15停新仓/大阳未高开降级），区间等待态改为"等待突破触发"预案；不新增打分计算、不改评级/一票否决 -->
 <!-- n24: 策略卡审查修复：①删空头侧开盘降级（回测大阴+不低开=最优分支+6.23，原逻辑反向误伤）②新增过冲态（价格越过跟进区→"已突破跟进区·不追单"，替代误导性"等待触发"）③盈亏比硬警告条三分流（顺势接管撤红条/等待态黄色衔接/非顺势保留），存档镜像同步五态口径 -->
 <!-- n25: 方向总纲：策略卡顶部新增"今日偏多/偏空/中性"汇总信号——biasSummary透明票箱（多周期共振1票+威科夫量仓1票+现货供需1票+动量方向过滤2票），净差取号偏多/偏空、0中性（n94 简化，原±1略偏档并入）；n94: 盘中滞回锁定（当日首次定调即锁，LS biasLock），消除盘中略偏空↔略偏多来回跳；n94b: 放宽为反向净差≥1且持续≥15分钟才翻面（防僵化+去抖）；不新增计算指标只做加总；存档镜像qual带【今日X】前缀；n94c: 量仓票三修（A横盘区间位置闸门防缓跌误读吸筹/B行为窗口仅今日bar/C对冲15分钟解锁）；n95: 开盘一小时暂定总纲——今日前15根5m bar三条件（净漂移≥±1.0×ATR5+累计仓差≥0.5%OI+贴沿≥70%/≤30%）凑齐→「暂定X·量仓先行·待确认」，仅正式定调前的中性段显示、不参与锁定、增仓组合才给方向（§178建议1）；n96: OI链路兜底——新浪分钟OI被拦设备上EM tick持仓5m槽回填当日bar（S.oiSlots）+oiHist（LS按合约分键留10日）跨日基准，n95 oiBase与deriveLive昨收持仓双链三级兜底，暂定票透出持仓口径标注 -->
+<!-- n108b: 策略卡 details 折叠状态跨重渲染保留——周期重建不再收回用户展开的折叠组（data-fkey+重建前记录open集合恢复） -->
 <!-- n108: 其余四板块精修（2026-12-01 用户UI整体翻修·第二期）——①研判tab：研判结论卡flex order置顶（不动DOM），势位态/关键价位/资金鹰眼/主力资金四卡换统一foldable默认收起，卡头新增.csum常显一行摘要（日线/60分趋势、压1支1昨结、供需×持仓、主力行为）；摘要由各渲染函数写入（每span单一写入方）②策略tab：主表只留主要结论（倾向角/总纲/定性/入场止损止盈盈亏比/仓位/资金行），大周期锚+顺逆势、口诀速查、暂定总纲+口径差+翻面预告、日内顺势口径、禁止入场5组移入details.subfold原生折叠（判定逻辑不变只改呈现分组）；table.lvl行距放宽、入场价位金色加粗③复盘tab：案例库/交易日志手写折叠（caseFoldBtn/jFoldBtn）换全局foldable，日志内容改常驻渲染④设置tab：#settings圆角变量化、.inp两列间距/标签字号紧凑化；零研判/数据逻辑改动 -->
 <!-- n107: 盘面板块翻修（2026-12-01 用户UI整体翻修·第一期）——①K线图时段着色分界（10:15-10:30/11:30-13:30淡色竖带+虚线边界，日线不画）②进出场符号层上图：锚档位HI/LO（金/红虚线「上/生」价签）+入场计划触发▲/▼（蓝实线「进」）+止损✕（红虚线「损」）+目标◎（绿虚线「标1/2」），价位参与范围扩展（50%上限防压扁K线），planLines+ep输入2秒节流缓存③手势：按住拖动横移历史K线+双指捏合缩放（轻点保留十字光标）④planCard/entryCard去彩色底框改紧凑符号行⑤RSI三chip收进「⋯更多」折叠（纯显隐）⑥CSS设计变量（圆角/阴影）+统一折叠组件基建；零研判/数据逻辑改动 -->
 <!-- n106: 方向翻面熔断（用户拍板「首方向+最多1次翻转」：横盘震荡日总纲15分钟一翻、忙别时瞥见反向提示就慌）——①当日方向值最多变更1次，第2次方向变更触发（反向去抖满15分钟/中性往返后给出不同方向）不再翻面，当日锁「中性震荡·震荡日」到收盘（biasLock加flips/chop，n94c解锁记prev防中性往返绕开上限）；②震荡日锁后n95暂定总纲停发；③逆转观察横幅降级为弱提示并注明「总纲未变更」（§57：方向反复日=日内无edge日）；n106b 修正n104 upPress增仓方向判反（oiHist日期升序[2]=最新，原[0]>[1]>[2]实为减仓） --><!-- n103/104/105: 傅海棠供给链三件套——n103 月间价差温度计（近月−次月，S.dom补存次月价p+spreadHist建档10日，走势状态行新增📏行）；n104 上沿压力测试预警（regimeCalc pos20≥65%+oiHist连续2日增仓→走势状态行⚠️标注，只标状态不下突破结论）；n105 养殖利润窗口（现货自动价−成本线3.90常数，FS利润分档标「远月供给预期偏松/中性/偏紧」，成本线LS eggCostOverride可覆盖；大连玉米/豆粕东财接口实测无数据，自动报价源待升级） -->
@@ -4645,7 +4646,10 @@ function renderStrategyInner(){
   const rows=[];
   /* n108: 次要口径/图例收集器——主表只留主要结论，5 组次要内容移入 details.subfold 折叠（判定逻辑不变，只改呈现分组） */
   const FG={anchor:[],koujue:[],prov:[],shunshi:[],ban:[]};
-  const fsec=(t,arr)=>arr.length?`<details class="subfold"><summary>${t}<span class="tag">${arr.length} 项</span></summary><div class="lvlwrap"><table class="lvl">${arr.join('')}</table></div></details>`:'';
+  /* n108b: details 展开状态跨重渲染保留——策略卡周期性重建 innerHTML 会收回展开的折叠组，重建前记录 open 组，拼接后按 data-fkey 恢复 */
+  const _openF=new Set();
+  try{ document.querySelectorAll('details.subfold[data-fkey][open]').forEach(d=>_openF.add(d.getAttribute('data-fkey'))); }catch(e){}
+  const fsec=(k,t,arr)=>arr.length?`<details class="subfold" data-fkey="${k}"${_openF.has(k)?' open':''}><summary>${t}<span class="tag">${arr.length} 项</span></summary><div class="lvlwrap"><table class="lvl">${arr.join('')}</table></div></details>`:'';
   /* n25 方向总纲：四票汇总（趋势/量仓/供需各1票，动量过滤2票），净差取号→偏多/偏空/中性震荡（n94 三档+盘中锁定） */
   const BIAS=biasSummary(A,BP);
   /* n47: 大周期趋势锚（开盘锁定，盘中不翻）+ 与日内方向的一致性判定 */
@@ -4883,11 +4887,11 @@ function renderStrategyInner(){
    (dataStale?`<div style="margin:0 0 6px;padding:8px 10px;border-radius:8px;background:rgba(230,72,61,.15);border:1px solid #e6483d;color:#ff8a80;font-size:12px;line-height:1.6"><b>⛔ 本卡指标基于截至 ${dLastD} 的日线计算，今日（${todayStr}，交易日）日线尚未更新</b>——设备数据源可能被拦截。请先按顶部看门狗提示修复数据，在此之前请勿按本卡价位操作。</div>`:'')+
    `<div class="recaph" style="border-left-color:var(--purple)">🤖 AI 策略输出（评级+价位+一票否决自动生成，非交易指令）</div>`+
    `<div class="lvlwrap"><table class="lvl"><tr><th style="width:130px">项目</th><th>内容</th></tr>${rows.join('')}</table></div>`+
-   fsec('🧭 大周期锚与顺逆势一致性',FG.anchor)+
-   fsec('📋 决策口诀速查（锚×票箱×日内）',FG.koujue)+
-   fsec('⚡ 暂定总纲 · 口径差 · 翻面预告',FG.prov)+
-   fsec('📈 日内顺势口径（回测S1）',FG.shunshi)+
-   fsec('⛔ 禁止入场触发条件',FG.ban)+
+   fsec('anchor','🧭 大周期锚与顺逆势一致性',FG.anchor)+
+   fsec('koujue','📋 决策口诀速查（锚×票箱×日内）',FG.koujue)+
+   fsec('prov','⚡ 暂定总纲 · 口径差 · 翻面预告',FG.prov)+
+   fsec('shunshi','📈 日内顺势口径（回测S1）',FG.shunshi)+
+   fsec('ban','⛔ 禁止入场触发条件',FG.ban)+
    `<div class="sec" style="font-size:10px;color:var(--faint);margin-top:6px">本区块由既有打分（总分 ${A.total}）、关键价位（支撑 ${A.sup[0]?A.sup[0].price.toFixed(0):'--'} / 压力 ${A.res[0]?A.res[0].price.toFixed(0):'--'}）与一票否决规则自动汇总生成，未新增任何计算；参数为量化参考位，是否开仓与实际执行由人工决定，盈亏自负。</div>`;
   /* n32: 信号对账——live盘中每次渲染尝试落快照（状态变化才真正写入），并限频刷新统计卡 */
   sigSnapshot(A);
