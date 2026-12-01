@@ -5838,7 +5838,7 @@ function bindUI(){
         _pfEl.innerHTML='<br>🥚 养殖利润窗口：现货 <b>'+spotShow.toFixed(2)+'</b> − 成本线 <b>'+_eggc.toFixed(2)+'</b> = 斤蛋利润 <b style="color:'+(_ep>0.3?'var(--up)':(_ep>=0?'var(--gold)':'var(--dn)'))+'">'+(_ep>0?'+':'')+_ep.toFixed(2)+'</b> 元/斤（'+_epTxt+'；成本线=配置常数口径非实时饲料报价，仅供给预期状态标注）';
       }else{ _pfEl.innerHTML=''; }
     }
-    /* n109: 仓单自动源——wrsnap.json（TDX F9 仓单日报管线每日17:30自动推送）优先，失败回退硬编码快照；过期末更新仅在有仓单时告警 */
+    if(wr){ /* n109: 仓单自动源——wrsnap.json（TDX F9 仓单日报管线每日17:30自动推送）优先，失败回退硬编码快照；过期末更新仅在有仓单时告警 */
     const WA=window._wrsnapAuto||null;
     const W=(WA&&!WA.err)?WA:WRSNAP;
     const _wd2=Math.floor((bj() - new Date(W.date+'T15:00:00+08:00'))/86400000);
