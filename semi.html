@@ -31,6 +31,7 @@
 <!-- n23: AI策略输出去摆设化：新增日内顺势破位跟进口径（回测S1打法——前日|涨跌|≥0.5%方向过滤+触发位±0.3×ATR跟进区+TP1.2×ATR/SL1.5×ATR+45m时间止损/14:15停新仓/大阳未高开降级），区间等待态改为"等待突破触发"预案；不新增打分计算、不改评级/一票否决 -->
 <!-- n24: 策略卡审查修复：①删空头侧开盘降级（回测大阴+不低开=最优分支+6.23，原逻辑反向误伤）②新增过冲态（价格越过跟进区→"已突破跟进区·不追单"，替代误导性"等待触发"）③盈亏比硬警告条三分流（顺势接管撤红条/等待态黄色衔接/非顺势保留），存档镜像同步五态口径 -->
 <!-- n25: 方向总纲：策略卡顶部新增"今日偏多/偏空/中性"汇总信号——biasSummary透明票箱（多周期共振1票+威科夫量仓1票+现货供需1票+动量方向过滤2票），净差取号偏多/偏空、0中性（n94 简化，原±1略偏档并入）；n94: 盘中滞回锁定（当日首次定调即锁，LS biasLock），消除盘中略偏空↔略偏多来回跳；n94b: 放宽为反向净差≥1且持续≥15分钟才翻面（防僵化+去抖）；不新增计算指标只做加总；存档镜像qual带【今日X】前缀；n94c: 量仓票三修（A横盘区间位置闸门防缓跌误读吸筹/B行为窗口仅今日bar/C对冲15分钟解锁）；n95: 开盘一小时暂定总纲——今日前15根5m bar三条件（净漂移≥±1.0×ATR5+累计仓差≥0.5%OI+贴沿≥70%/≤30%）凑齐→「暂定X·量仓先行·待确认」，仅正式定调前的中性段显示、不参与锁定、增仓组合才给方向（§178建议1）；n96: OI链路兜底——新浪分钟OI被拦设备上EM tick持仓5m槽回填当日bar（S.oiSlots）+oiHist（LS按合约分键留10日）跨日基准，n95 oiBase与deriveLive昨收持仓双链三级兜底，暂定票透出持仓口径标注 -->
+<!-- n109: 快照全自动接管（2026-12-01 用户要求「手动操作都改自动、数据每日更新」）——①现货价自动填入：移除「手动值永久尊重」，每日自动价始终覆盖打分卡录入框；②仓单快照自动化：新增 wrsnap.json 数据管线（wr_daily_fetch.js 每日17:30随现货任务推送 TDX F9 仓单日报，note自带近5日序列），页面 fetchWrsnapAuto 优先加载、失败回退硬编码；③排名自动源不变；零仓单不误报「未更新」告警保留 -->
 <!-- n108c: 快照告警修复（2026-12-01 收盘后巡检）——①仓单快照实测更新：F9序列11-19起零星注册(2~20张/日)、11-30月末注销归零，硬编码快照日期/备注同步为真实状态；②零仓单(total=0)不再误报「N天未更新」告警（有仓单且过期才告警）；③现货停更系11-30定时任务失败，已手动补跑spot18管线推送12-01数据（commit 42a98dcc），页面读spot18.json自动恢复 -->
 <!-- n108b: 策略卡 details 折叠状态跨重渲染保留——周期重建不再收回用户展开的折叠组（data-fkey+重建前记录open集合恢复） -->
 <!-- n108: 其余四板块精修（2026-12-01 用户UI整体翻修·第二期）——①研判tab：研判结论卡flex order置顶（不动DOM），势位态/关键价位/资金鹰眼/主力资金四卡换统一foldable默认收起，卡头新增.csum常显一行摘要（日线/60分趋势、压1支1昨结、供需×持仓、主力行为）；摘要由各渲染函数写入（每span单一写入方）②策略tab：主表只留主要结论（倾向角/总纲/定性/入场止损止盈盈亏比/仓位/资金行），大周期锚+顺逆势、口诀速查、暂定总纲+口径差+翻面预告、日内顺势口径、禁止入场5组移入details.subfold原生折叠（判定逻辑不变只改呈现分组）；table.lvl行距放宽、入场价位金色加粗③复盘tab：案例库/交易日志手写折叠（caseFoldBtn/jFoldBtn）换全局foldable，日志内容改常驻渲染④设置tab：#settings圆角变量化、.inp两列间距/标签字号紧凑化；零研判/数据逻辑改动 -->
@@ -5837,7 +5838,11 @@ function bindUI(){
         _pfEl.innerHTML='<br>🥚 养殖利润窗口：现货 <b>'+spotShow.toFixed(2)+'</b> − 成本线 <b>'+_eggc.toFixed(2)+'</b> = 斤蛋利润 <b style="color:'+(_ep>0.3?'var(--up)':(_ep>=0?'var(--gold)':'var(--dn)'))+'">'+(_ep>0?'+':'')+_ep.toFixed(2)+'</b> 元/斤（'+_epTxt+'；成本线=配置常数口径非实时饲料报价，仅供给预期状态标注）';
       }else{ _pfEl.innerHTML=''; }
     }
-    if(wr){ const _wd2=Math.floor((bj() - new Date(WRSNAP.date+'T15:00:00+08:00'))/86400000); wr.innerHTML=((_wd2>=2&&WRSNAP.total>0)?'<b style="color:var(--warn)">⚠ 仓单快照已'+_wd2+'天未更新</b>　':'')+'🏷 注册仓单 <b>'+WRSNAP.total+'</b> 张（'+WRSNAP.note+'）· '+WRSNAP.warn+'　<span style="color:var(--faint)">快照 '+WRSNAP.date+'，DCE厂库标准仓单</span>'; }
+    /* n109: 仓单自动源——wrsnap.json（TDX F9 仓单日报管线每日17:30自动推送）优先，失败回退硬编码快照；过期末更新仅在有仓单时告警 */
+    const WA=window._wrsnapAuto||null;
+    const W=(WA&&!WA.err)?WA:WRSNAP;
+    const _wd2=Math.floor((bj() - new Date(W.date+'T15:00:00+08:00'))/86400000);
+    wr.innerHTML=(WA&&WA.err?('<b style="color:var(--warn)">⚠ 仓单自动源: '+WA.err+'，已回退快照</b>　'):(WA?'<b style="color:var(--ok)">⚡自动</b>　':''))+((_wd2>=2&&W.total>0)?'<b style="color:var(--warn)">⚠ 仓单快照已'+_wd2+'天未更新</b>　':'')+'🏷 注册仓单 <b>'+W.total+'</b> 张（'+W.note+'）· '+W.warn+'　<span style="color:var(--faint)">快照 '+W.date+'，DCE厂库标准仓单</span>'; }
     const rk=$('rankSnapTxt');
     if(rk){
       const oi=(S.live&&S.live.oi!=null)?S.live.oi:null;
@@ -5938,10 +5943,9 @@ function bindUI(){
   /* n76: F9现货18区均价自动化——repo同源 spot18.json（由会话内TDX MCP f9_commodity_future_spot_price_table 拉取推送，18区明细每日均价；
      11-17口径对照：TDX AVG=4.148=人工F9录入，可信）。prev 取 hist 中 date 前最近一日（周末报价日不跳过，与人工口径一致）；1小时缓存（日更数据） */
   let _f9At=0;
-  /* n93 P1b: spot18 自动流入打分卡——数据日期==当前交易日才自动填入并触发重算（17:30任务更新后打开页面即生效）；
-     日期不符：不填入，仅在基差助手提示行说明数据日期（降级路径：可手动录入或点「一键填入」）；
-     自动托管机制（LS f9Fill 记录上次自动填入值）：托管值随每日新数据自动刷新；用户手动改过后
-     （当前值≠托管记录）永久尊重手动值，仅提示对照不覆盖——自动及时性与手动自主权兼顾 */
+  /* n93 P1b → n109 自动接管: spot18 自动流入打分卡——数据日期==当前交易日即自动填入并触发重算（17:30任务更新后打开页面即生效）；
+     n109 按用户要求移除「手动值永久尊重」：每日自动价始终覆盖录入框（含此前手动值），自动源即唯一现货口径；
+     日期不符：不填入，仅在基差助手提示行说明数据日期（降级路径：可手动录入或点「一键填入」） */
   function f9AutoFillScore(){
     const F9=_autoSnap&&_autoSnap.f9?_autoSnap.f9:null;
     if(!F9||!(F9.spot>0)) return;
@@ -5955,10 +5959,7 @@ function bindUI(){
     const cur=$('spotToday').value, yest=$('spotYest').value;
     const curAuto=lastAuto&&lastAuto.v===cur;   /* 当前值==上次自动填入值 → 仍归自动链托管 */
     const yestAuto=lastAuto&&lastAuto.p===yest;
-    if(cur&&cur!==v&&!curAuto){
-      if(tip) tip.textContent='ℹ 现货18区自动源今日价 '+v+'（'+(F9.src||'F9现货18区均价')+'），与当前录入 '+cur+' 不同——已保留手动值，如需采用自动价请点「一键填入」';
-      return;
-    }
+    /* n109: 自动价始终覆盖录入框（含此前手动值），不再要求手动点「一键填入」确认 */
     let touched=false;
     if(cur!==v){ $('spotToday').value=v; touched=true; }
     if(pv!=null&&(!yest||(yestAuto&&yest!==pv))){ $('spotYest').value=pv; touched=true; }
@@ -5983,7 +5984,21 @@ function bindUI(){
     }catch(e){ _autoSnap.f9Err='spot18.json 加载失败: '+e.message; }
     renderBasisSnap();
   }
-  fetchF9Spot18();
+  /* n109: 仓单自动源——wrsnap.json（wr_daily_fetch.js 管线每日17:30推送，note自带近5日序列）1小时缓存，失败回退硬编码快照 */
+  let _wrAt=0;
+  async function fetchWrsnapAuto(){
+    try{
+      if(Date.now()-_wrAt<3600000){return;}
+      const r=await fetch('wrsnap.json?v='+Date.now(),{cache:'no-store'});
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      const j=await r.json();
+      if(!j||!j.date||(typeof j.total!=='number')) throw new Error('数据无效');
+      window._wrsnapAuto={date:j.date,total:j.total,note:j.note||'F9仓单日报自动更新',warn:j.warn||WRSNAP.warn};
+      _wrAt=Date.now();
+    }catch(e){ window._wrsnapAuto={err:'wrsnap.json 加载失败: '+e.message}; }
+    renderBasisSnap();
+  }
+  fetchF9Spot18(); fetchWrsnapAuto();
   fetchRankAuto(); fetchSpotAuto(); scheduleRank();
   setInterval(()=>fetchSpotAuto(),60*60000);   /* 批发价每小时兜底一拍（内部24h缓存，新鲜期零请求） */
   /* n72: 排行触发器——回前台立即补抓（换合约触发已合并至上方 #contract 主监听器） */
