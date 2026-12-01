@@ -31,6 +31,7 @@
 <!-- n23: AI策略输出去摆设化：新增日内顺势破位跟进口径（回测S1打法——前日|涨跌|≥0.5%方向过滤+触发位±0.3×ATR跟进区+TP1.2×ATR/SL1.5×ATR+45m时间止损/14:15停新仓/大阳未高开降级），区间等待态改为"等待突破触发"预案；不新增打分计算、不改评级/一票否决 -->
 <!-- n24: 策略卡审查修复：①删空头侧开盘降级（回测大阴+不低开=最优分支+6.23，原逻辑反向误伤）②新增过冲态（价格越过跟进区→"已突破跟进区·不追单"，替代误导性"等待触发"）③盈亏比硬警告条三分流（顺势接管撤红条/等待态黄色衔接/非顺势保留），存档镜像同步五态口径 -->
 <!-- n25: 方向总纲：策略卡顶部新增"今日偏多/偏空/中性"汇总信号——biasSummary透明票箱（多周期共振1票+威科夫量仓1票+现货供需1票+动量方向过滤2票），净差取号偏多/偏空、0中性（n94 简化，原±1略偏档并入）；n94: 盘中滞回锁定（当日首次定调即锁，LS biasLock），消除盘中略偏空↔略偏多来回跳；n94b: 放宽为反向净差≥1且持续≥15分钟才翻面（防僵化+去抖）；不新增计算指标只做加总；存档镜像qual带【今日X】前缀；n94c: 量仓票三修（A横盘区间位置闸门防缓跌误读吸筹/B行为窗口仅今日bar/C对冲15分钟解锁）；n95: 开盘一小时暂定总纲——今日前15根5m bar三条件（净漂移≥±1.0×ATR5+累计仓差≥0.5%OI+贴沿≥70%/≤30%）凑齐→「暂定X·量仓先行·待确认」，仅正式定调前的中性段显示、不参与锁定、增仓组合才给方向（§178建议1）；n96: OI链路兜底——新浪分钟OI被拦设备上EM tick持仓5m槽回填当日bar（S.oiSlots）+oiHist（LS按合约分键留10日）跨日基准，n95 oiBase与deriveLive昨收持仓双链三级兜底，暂定票透出持仓口径标注 -->
+<!-- n108: 其余四板块精修（2026-12-01 用户UI整体翻修·第二期）——①研判tab：研判结论卡flex order置顶（不动DOM），势位态/关键价位/资金鹰眼/主力资金四卡换统一foldable默认收起，卡头新增.csum常显一行摘要（日线/60分趋势、压1支1昨结、供需×持仓、主力行为）；摘要由各渲染函数写入（每span单一写入方）②策略tab：主表只留主要结论（倾向角/总纲/定性/入场止损止盈盈亏比/仓位/资金行），大周期锚+顺逆势、口诀速查、暂定总纲+口径差+翻面预告、日内顺势口径、禁止入场5组移入details.subfold原生折叠（判定逻辑不变只改呈现分组）；table.lvl行距放宽、入场价位金色加粗③复盘tab：案例库/交易日志手写折叠（caseFoldBtn/jFoldBtn）换全局foldable，日志内容改常驻渲染④设置tab：#settings圆角变量化、.inp两列间距/标签字号紧凑化；零研判/数据逻辑改动 -->
 <!-- n107: 盘面板块翻修（2026-12-01 用户UI整体翻修·第一期）——①K线图时段着色分界（10:15-10:30/11:30-13:30淡色竖带+虚线边界，日线不画）②进出场符号层上图：锚档位HI/LO（金/红虚线「上/生」价签）+入场计划触发▲/▼（蓝实线「进」）+止损✕（红虚线「损」）+目标◎（绿虚线「标1/2」），价位参与范围扩展（50%上限防压扁K线），planLines+ep输入2秒节流缓存③手势：按住拖动横移历史K线+双指捏合缩放（轻点保留十字光标）④planCard/entryCard去彩色底框改紧凑符号行⑤RSI三chip收进「⋯更多」折叠（纯显隐）⑥CSS设计变量（圆角/阴影）+统一折叠组件基建；零研判/数据逻辑改动 -->
 <!-- n106: 方向翻面熔断（用户拍板「首方向+最多1次翻转」：横盘震荡日总纲15分钟一翻、忙别时瞥见反向提示就慌）——①当日方向值最多变更1次，第2次方向变更触发（反向去抖满15分钟/中性往返后给出不同方向）不再翻面，当日锁「中性震荡·震荡日」到收盘（biasLock加flips/chop，n94c解锁记prev防中性往返绕开上限）；②震荡日锁后n95暂定总纲停发；③逆转观察横幅降级为弱提示并注明「总纲未变更」（§57：方向反复日=日内无edge日）；n106b 修正n104 upPress增仓方向判反（oiHist日期升序[2]=最新，原[0]>[1]>[2]实为减仓） --><!-- n103/104/105: 傅海棠供给链三件套——n103 月间价差温度计（近月−次月，S.dom补存次月价p+spreadHist建档10日，走势状态行新增📏行）；n104 上沿压力测试预警（regimeCalc pos20≥65%+oiHist连续2日增仓→走势状态行⚠️标注，只标状态不下突破结论）；n105 养殖利润窗口（现货自动价−成本线3.90常数，FS利润分档标「远月供给预期偏松/中性/偏紧」，成本线LS eggCostOverride可覆盖；大连玉米/豆粕东财接口实测无数据，自动报价源待升级） -->
 <!-- n102: 开盘灰条误报修复——_preOpen边界9:15改为9:00（大商所集合竞价8:55-9:00、9:00整开盘，n64f修复#5时点搞错），此前每个交易日9:00-9:15顶部误显示「休市中（开盘前）」灰条，与inSession()口径对齐 -->
@@ -97,6 +98,14 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:10px;padding:10p
 .foldable h3 .csum{font-size:11px;color:var(--dim);font-weight:400;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .foldable .fbody{padding:0 10px 10px}
 .foldable.closed .fbody{display:none}
+/* n108: 策略卡原生折叠组（details.subfold）——次要口径/图例默认收起，主要结论常显 */
+.subfold{border:1px solid var(--line);border-radius:var(--r-sm);margin-top:8px;overflow:hidden}
+.subfold summary{cursor:pointer;user-select:none;padding:8px 10px;font-size:12px;color:var(--dim);font-weight:600;background:rgba(255,255,255,.03);list-style:none;display:flex;align-items:center;gap:8px}
+.subfold summary::-webkit-details-marker{display:none}
+.subfold summary::before{content:'▸';display:inline-block;transition:transform .18s;color:var(--faint)}
+.subfold[open] summary::before{transform:rotate(90deg)}
+.subfold summary .tag{margin-left:auto}
+.subfold .lvlwrap{padding:0 10px 8px}
 /* ---------- chart ---------- */
 #chartcard{display:flex;flex-direction:column;min-height:480px;max-height:560px;align-self:start;position:sticky;top:10px} /* n18: 桌面双栏下K线限高不再随右列拉伸+吸顶 */
 .tftabs{display:flex;gap:6px;margin-left:auto}
@@ -157,8 +166,8 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:10px;padding:10p
 .clrow .cd{color:var(--dim);margin-top:2px;line-height:1.5;font-weight:400}
 .simrow{background:rgba(240,185,11,.05);border:1px solid rgba(240,185,11,.25);border-radius:8px;padding:6px 8px;margin-bottom:8px;font-size:12px;line-height:1.8;color:var(--dim)}
 /* spot input */
-.inp{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.inp label{font-size:11px;color:var(--faint);display:block;margin-bottom:3px}
+.inp{display:grid;grid-template-columns:1fr 1fr;gap:6px 8px} /* n108: 紧凑化 */
+.inp label{font-size:10px;color:var(--faint);display:block;margin-bottom:2px}
 .inp input,.inp select{width:100%;background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:6px 8px;font-size:13px}
 .inp input:focus,.inp select:focus{outline:none;border-color:var(--blue)}
 .basisbox{margin-top:8px;font-size:12px;color:var(--dim);line-height:1.8}
@@ -167,7 +176,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:10px;padding:10p
 footer{position:fixed;bottom:0;left:0;right:0;background:rgba(11,14,20,.97);border-top:1px solid var(--line);padding:7px 14px;font-size:11px;color:var(--faint);z-index:60;line-height:1.5}
 footer b{color:var(--warn)}
 /* settings */
-#settings{position:fixed;right:12px;bottom:64px;z-index:70;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;display:none;width:240px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+#settings{position:fixed;right:12px;bottom:64px;z-index:70;background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);padding:12px;display:none;width:240px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
 #settings .row{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px;color:var(--dim)}
 #gear{position:fixed;right:14px;bottom:64px;z-index:69;width:36px;height:36px;border-radius:50%;background:var(--card);border:1px solid var(--line);color:var(--dim);cursor:pointer;font-size:16px}
 select,button{font-family:inherit}
@@ -177,7 +186,7 @@ select,button{font-family:inherit}
 .recaph{font-size:13px;color:var(--txt);font-weight:700;margin:10px 0 6px;padding-left:8px;border-left:3px solid var(--gold)}
 table.lvl{width:100%;border-collapse:collapse;font-size:12px}
 table.lvl th{color:var(--faint);font-weight:400;text-align:left;padding:4px 4px;border-bottom:1px solid var(--line)}
-table.lvl td{padding:4px;border-bottom:1px dashed rgba(255,255,255,.05);color:var(--dim)}
+table.lvl td{padding:6px 4px;border-bottom:1px dashed rgba(255,255,255,.05);color:var(--dim)}
 table.lvl td b{color:var(--txt)}
 .lvlwrap{overflow-x:auto;-webkit-overflow-scrolling:touch} /* k3-2 移动端横向滚动 */
 /* ---------- n21 底部Tab分区（仅窄屏启用，桌面布局不变） ---------- */
@@ -197,6 +206,7 @@ table.lvl td b{color:var(--txt)}
   body[data-tab="recap"] main .card:not(.tr){display:none!important}
   body[data-tab="set"] main .card:not(.tg){display:none!important}
   body[data-tab="strat"] #stratCard{order:-1} /* 策略区：AI策略输出置顶（flex order，不动DOM） */
+  body[data-tab="judge"] #eagleCard{order:-1} /* n108 研判区：固定模板研判结论置顶（flex order，不动DOM） */
   #chartcard{position:static;max-height:none} /* n22: 移动端取消吸顶——吸顶图会滑入粘性header下方，且与后续卡片产生叠压观感 */
   #chartwrap{height:430px;min-height:0;flex:none} /* n22: 画布固定高——杜绝h3换行/标签文案变化引起的容器高度漂移残影 */
 }
@@ -1408,30 +1418,37 @@ window.__TRAE_PUSH_INLINE__={
       <div id="vetobox"><div class="vt">⛔ 一票否决触发：【高风险 · 观望 · 不视为交易机会】</div><ul id="vetolist"></ul><div class="vtnote">规则说明：一票否决是硬阻断，优先级高于四项打分；触发后总分按 ×0.65 折算，最高封顶 45 分——无论打分高低均不视为交易机会，仅供复盘观察。</div></div>
     </div>
 
-    <div class="card tj" id="shiweiCard">
-      <h3>势 · 位 · 态 <span class="tag" id="swtag">--</span></h3>
+    <div class="card tj foldable closed" id="shiweiCard">
+      <h3>势 · 位 · 态 <span class="tag" id="swtag">--</span><span class="csum" id="swCsum">--</span><span class="chev">▾</span></h3>
+      <div class="fbody">
       <div class="sec" id="shiBody">加载中…</div>
       <div class="sec" id="mtfBody" style="margin-top:6px"></div>
+      </div>
     </div>
 
-    <div class="card tj">
-      <h3>位 · 关键价位 <span class="tag">仅保留重要波段点</span></h3>
-      <div id="levelsBody"></div>
+    <div class="card tj foldable closed" id="keylvCard">
+      <h3>位 · 关键价位 <span class="tag">仅保留重要波段点</span><span class="csum" id="lvCsum">--</span><span class="chev">▾</span></h3>
+      <div class="fbody"><div id="levelsBody"></div></div>
     </div>
 
-    <div class="card tj">
-      <h3>资金鹰眼 · 威科夫量仓 <span class="tag" id="wytag">--</span></h3>
+    <div class="card tj foldable closed" id="wyCard">
+      <h3>资金鹰眼 · 威科夫量仓 <span class="tag" id="wytag">--</span><span class="csum" id="wyCsum">--</span><span class="chev">▾</span></h3>
+      <div class="fbody">
       <div class="sec" id="wyBody" style="margin-bottom:8px">加载中…</div>
       <div id="events"></div>
+      </div>
     </div>
 
     <!-- n77: iFinD 权威指标面板已删除——数据为 2026-10-14 内嵌死快照，长期过期无参考价值；页面自算指标已是实时主链路 -->
 
     <!-- n9/n77: 主力资金动向分析（方案A：独立辅助风险预警模块，不参与四项打分/一票否决/评级计算）；n77 起数据改东财前20持仓排名自动源，人工输入框删除 -->
-    <div class="card tj" id="mfCard">
-      <h3>🐋 主力资金动向分析 <span class="tag">方案A · 辅助风险预警</span><span class="tag">不参与总分计算</span><span class="tag" id="mfTag">等待自动源</span></h3>
+    <div class="card tj foldable closed" id="mfCard">
+      <h3>🐋 主力资金动向 <span class="tag" id="mfTag">等待自动源</span><span class="csum" id="mfCsum">--</span><span class="chev">▾</span></h3>
+      <div class="fbody">
+      <div style="font-size:10px;color:var(--faint);margin-bottom:6px"><span class="tag">方案A · 辅助风险预警</span><span class="tag">不参与总分计算</span></div>
       <div class="sec" id="mfBody">加载中…</div>
       <div class="sec" style="font-size:10px;color:var(--faint);margin-top:6px">数据来源：⚡自动——东财数据中心镜像（大商所盘后成交持仓排名前20会员），每日约17:30发布后自动抓取更新，净持仓增减=本日−上日自算。本模块为方案A辅助风险预警：仅输出资金面文字解读与背离提示，不参与四项打分、一票否决与评级计算。套保拆分口径交易所未公布，已停用。</div>
+      </div>
     </div>
 
     <div class="card tj" id="eagleCard">
@@ -1463,9 +1480,9 @@ window.__TRAE_PUSH_INLINE__={
       </div>
     </div>
 
-    <div class="card tr" id="caseCard">
-      <h3>📚 历史案例库 <span class="tag" id="caseCount">--</span><span id="caseFoldBtn" style="float:right;cursor:pointer;color:var(--faint);font-size:11px;font-weight:400">▸ 展开</span></h3>
-      <div id="caseFold" style="display:none">
+    <div class="card tr foldable closed" id="caseCard">
+      <h3>📚 历史案例库 <span class="tag" id="caseCount">--</span><span class="chev">▾</span></h3>
+      <div class="fbody">
       <div id="caseStats"></div>
       <div id="caseSim"></div>
       <div id="caseFilters"></div>
@@ -1521,9 +1538,9 @@ window.__TRAE_PUSH_INLINE__={
     </div>
 
     <!-- n10: 交易日志（人工录入每笔交易 + 自动统计胜率/盈亏比/期望值 + 规则化 AI 错误复盘；纯展示层模块，不参与打分/评级） -->
-    <div class="card tr" id="journalCard">
-      <h3>📓 交易日志 · AI 自动复盘 <span class="tag" id="jTag">0 笔</span><button class="fbtn" id="jFoldBtn" style="float:right;margin-top:-1px">▾ 展开</button></h3>
-      <div id="jFold" style="display:none">
+    <div class="card tr foldable closed" id="journalCard">
+      <h3>📓 交易日志 · AI 自动复盘 <span class="tag" id="jTag">0 笔</span><span class="chev">▾</span></h3>
+      <div class="fbody">
       <div class="inp">
         <div><label>日期</label><input id="jDay" placeholder="如 0923"></div>
         <div><label>方向</label><select id="jDir"><option value="多">做多</option><option value="空">做空</option></select></div>
@@ -4123,6 +4140,7 @@ function renderPanels(){
   const rsiTxt=r=>r==null?'':(r>=70?'超买（短线过热，追多易被套，留意冲高回落）':r>=55?'偏强（多头占优，回踩不破前低仍偏多对待）':r>=45?'中性（多空均衡，方向待量能选择）':r>=30?'偏弱（空头占优，反弹多为修复，反抽压力位易受阻）':'超卖（短线超跌，随时技术性反弹，但不等于反转）');
   /* 势·位·态 */
   $('swtag').textContent=A.pos+' · '+tTxt(A.d.trend).replace('趋势','');
+  $('swCsum').textContent='日线'+tTxt(A.d.trend).replace('趋势','')+' · 60分'+tTxt(A.h1.trend).replace('趋势','');
   $('shiBody').innerHTML=
    `<b>【势】</b>日线：<span class="hl">${tTxt(A.d.trend)}${dSub}</span>；60分钟：<span class="hl">${tTxt(A.h1.trend)}${hSub}</span>；5分钟：${A.m5.rsi!=null?`RSI ${A.m5.rsi.toFixed(1)}<span style="color:var(--dim)">（${rsiTxt(A.m5.rsi)}）</span>`:'--'}。<br>`+
    `<b>【位】</b>当前价 <b class="num hl">${L.price.toFixed(0)}</b> 处于 <b>${A.pos}</b>（支${A.sup[0]?A.sup[0].price.toFixed(0):'--'} ~ 压${A.res[0]?A.res[0].price.toFixed(0):'--'} 区间${A.res[0]&&A.sup[0]?(function(){const d=A.res[0].price-A.sup[0].price;return isFinite(d)&&d!==0?(((L.price-A.sup[0].price)/d*100)):0;})().toFixed(0)+'% 处':'，数据不足'}）。<br>`+
@@ -4133,9 +4151,11 @@ function renderPanels(){
   (A.sup||[]).slice(0,2).forEach((r,i)=>{ lv+=`<div class="lvlrow"><span><span class="lv" style="color:var(--sup)">支撑${i+1}</span>${r.n>1?`（${r.n}个波段点聚类）`:''}</span><b class="num">${r.price.toFixed(0)}</b></div>`; });
   if(L.prevSettle!=null) lv+=`<div class="lvlrow"><span><span class="lv" style="color:var(--dim)">昨结算</span></span><b class="num">${L.prevSettle.toFixed(0)}</b></div>`;
   $('levelsBody').innerHTML=lv||'<div class="sec">--</div>';
+  $('lvCsum').textContent=(A.res&&A.res[0]?'压'+A.res[0].price.toFixed(0):'压--')+' · '+(A.sup&&A.sup[0]?'支'+A.sup[0].price.toFixed(0):'支--')+(L.prevSettle!=null?' · 昨结'+L.prevSettle.toFixed(0):'');
   /* 威科夫 */
   const wy=A.wy;
   $('wytag').textContent=wy.behavior;
+  $('wyCsum').textContent=wy.supplyDemand+' · '+wy.oiState;
   const sdCls=wy.supplyDemand==='需求占优'?'demand':(wy.supplyDemand==='供应占优'?'supply':'neutral');
   $('wyBody').innerHTML=
    `<span class="pill ${sdCls}">${wy.supplyDemand}</span> <span class="pill oi">${wy.oiState}${L.oiDelta!=null?'（全日仓差 '+((L.oiDelta>0?'+':'')+fmtN(L.oiDelta))+'手）':''}</span> <span class="pill ${wy.behavior.includes('砸')||wy.behavior.includes('派')?'supply':'neutral'}">${wy.behavior}${wy.behNote?'（今日bar口径：'+wy.behNote+'）':''}</span>`+
@@ -4304,6 +4324,7 @@ function renderMF(){
   const body=$('mfBody'), tag=$('mfTag'), MF=mfAnalyze(), I=MF.I;
   /* 标签：自动源状态 */
   tag.textContent=I.auto?('⚡自动 · '+I.date):'等待自动源';
+  $('mfCsum').textContent=MF.ready?(MF.behavior||'--'):((MF.behaviorTxt||'等待自动源').slice(0,26));
   if(!MF.ready){ body.innerHTML='<span style="color:var(--dim)">'+esc(MF.behaviorTxt)+'</span>'+(MF.hedgeNote?'<br><span style="color:var(--faint);font-size:11px">'+esc(MF.hedgeNote)+'</span>':''); return; }
   /* 行为判定着色 */
   const bCls={'主力持续增多':'demand','主力持续增空':'supply','多空分歧加大':'dist','投机资金派发离场':'dist','多空均衡':'neutral'};
@@ -4622,6 +4643,9 @@ function renderStrategyInner(){
   { const _sbe=$('staleBadge'); if(_sbe) _sbe.style.display=nonLive?'':'none';
     el.style.opacity=nonLive?'0.55':''; }
   const rows=[];
+  /* n108: 次要口径/图例收集器——主表只留主要结论，5 组次要内容移入 details.subfold 折叠（判定逻辑不变，只改呈现分组） */
+  const FG={anchor:[],koujue:[],prov:[],shunshi:[],ban:[]};
+  const fsec=(t,arr)=>arr.length?`<details class="subfold"><summary>${t}<span class="tag">${arr.length} 项</span></summary><div class="lvlwrap"><table class="lvl">${arr.join('')}</table></div></details>`:'';
   /* n25 方向总纲：四票汇总（趋势/量仓/供需各1票，动量过滤2票），净差取号→偏多/偏空/中性震荡（n94 三档+盘中锁定） */
   const BIAS=biasSummary(A,BP);
   /* n47: 大周期趋势锚（开盘锁定，盘中不翻）+ 与日内方向的一致性判定 */
@@ -4666,14 +4690,14 @@ function renderStrategyInner(){
     alignHtml=`<tr><td colspan="2" style="background:rgba(240,180,41,.12);border:1px solid var(--warn);border-radius:6px;padding:6px 10px"><b style="color:var(--warn)">⚠️ 逆势日</b>　<span style="color:var(--txt)">今日${BIAS.side}与 大周期${taTxt} 相反——更可能是趋势中的回调/反弹而非转势（参照 10-27：大周期↑+当日偏空，次日即放量收复）。建议降仓或观望，若做则严格短线止损，勿把回调单扛成趋势单。</span></td></tr>`;
   }
   if(TA){
-    rows.push(`<tr><td><b>🧭 大周期锚</b></td><td><b style="color:${taCls};font-size:13px">${taTxt}</b>　<span style="color:var(--faint);font-size:11px">${esc(TA.why[0])}；MA5斜率 ${TA.maSlope>0?'+':''}${TA.maSlope.toFixed(1)}。开盘锁定，盘中不翻——为下方日内票提供趋势语境。</span></td></tr>`);
+    FG.anchor.push(`<tr><td><b>🧭 大周期锚</b></td><td><b style="color:${taCls};font-size:13px">${taTxt}</b>　<span style="color:var(--faint);font-size:11px">${esc(TA.why[0])}；MA5斜率 ${TA.maSlope>0?'+':''}${TA.maSlope.toFixed(1)}。开盘锁定，盘中不翻——为下方日内票提供趋势语境。</span></td></tr>`);
   }
   /* n25 方向总纲：四票汇总（趋势/量仓/供需各1票，动量过滤2票），净差取号→偏多/偏空/中性震荡（n94 三档+盘中锁定） */
   const bCls=BIAS.side.indexOf('偏多')>=0?C.up:(BIAS.side.indexOf('偏空')>=0?C.dn:'var(--dim)');
   window._biasChop=!!BIAS.chop;   /* n106: 供逆转横幅降级判断（renderRevbar 60秒轮询独立作用域取不到局部BIAS） */
-  if(alignHtml) rows.push(alignHtml);   /* n47: 顺/逆势一致性提示紧跟总纲 */
+  if(alignHtml) FG.anchor.push(alignHtml);   /* n47: 顺/逆势一致性提示紧跟总纲（n108 移入大周期锚折叠组） */
   /* n59: 决策口诀图例——锚×票箱×日内四象限速查（纯展示，不参与计算） */
-  rows.push(`<tr><td colspan="2" style="background:rgba(120,120,140,.07);border:1px dashed var(--line);border-radius:6px;padding:6px 10px"><b style="font-size:12px">📋 决策口诀速查</b>　<span style="color:var(--faint);font-size:11px">页面结论永远以本卡上方各行实时计算为准，本表只帮快速定位</span><table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:4px">
+  FG.koujue.push(`<tr><td colspan="2" style="background:rgba(120,120,140,.07);border:1px dashed var(--line);border-radius:6px;padding:6px 10px"><b style="font-size:12px">📋 决策口诀速查</b>　<span style="color:var(--faint);font-size:11px">页面结论永远以本卡上方各行实时计算为准，本表只帮快速定位</span><table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:4px">
 <tr style="color:var(--faint)"><td style="padding:2px 4px">页面组合</td><td style="padding:2px 4px">动作</td></tr>
 <tr><td style="padding:2px 4px;color:var(--ok)">锚与票箱同向 + 日内也同向（顺·积极）</td><td style="padding:2px 4px">可按日内顺势口径找触发位，正常纪律执行</td></tr>
 <tr><td style="padding:2px 4px;color:var(--risk)">⚠ 顺·积极但盘中实时已破昨低/昨高（顺·破位失效）</td><td style="padding:2px 4px"><b>资格作废</b>——昨日前提与实时走势冲突，先观望等企稳，不接飞刀（n60）</td></tr>
@@ -4687,7 +4711,7 @@ function renderStrategyInner(){
   /* n95: 暂定总纲明细——量仓先行票的证据与失效说明（首小时现状描述，非预测；正式定调出现后自动让位） */
   if(BIAS.prov){
     const _p95=BIAS.prov;
-    rows.push(`<tr><td><b>⚡ 暂定总纲（n95）</b></td><td><b style="color:${_p95.side.indexOf('偏多')>=0?C.up:C.dn};font-size:13px">${_p95.side}·量仓先行·待确认</b>　<span style="color:var(--faint);font-size:11px">证据（今日前15根5m bar固定窗口）：净漂移${_p95.drift>0?'+':''}${_p95.drift.toFixed(0)}点（阈值±1.0×ATR5≈±${_p95.a5.toFixed(0)}）｜累计仓差${_p95.dOI>0?'+':''}${_p95.dOI.toFixed(0)}手（${(_p95.oiPct*100).toFixed(1)}%≥0.5%）｜持仓口径${esc(_p95.oiSrc||'新浪每bar持仓')}｜区间位置${Math.round(_p95.pos*100)}%${_p95.pos<=0.3?'（贴下沿）':'（贴上沿）'}。${esc(_p95.note)}——首小时三条件凑齐即提前给方向，不等破位确认；正式定调出现后本票自动让位，不参与锁定。方向=首小时主动方现状描述，非涨跌预测。</span></td></tr>`);
+    FG.prov.push(`<tr><td><b>⚡ 暂定总纲（n95）</b></td><td><b style="color:${_p95.side.indexOf('偏多')>=0?C.up:C.dn};font-size:13px">${_p95.side}·量仓先行·待确认</b>　<span style="color:var(--faint);font-size:11px">证据（今日前15根5m bar固定窗口）：净漂移${_p95.drift>0?'+':''}${_p95.drift.toFixed(0)}点（阈值±1.0×ATR5≈±${_p95.a5.toFixed(0)}）｜累计仓差${_p95.dOI>0?'+':''}${_p95.dOI.toFixed(0)}手（${(_p95.oiPct*100).toFixed(1)}%≥0.5%）｜持仓口径${esc(_p95.oiSrc||'新浪每bar持仓')}｜区间位置${Math.round(_p95.pos*100)}%${_p95.pos<=0.3?'（贴下沿）':'（贴上沿）'}。${esc(_p95.note)}——首小时三条件凑齐即提前给方向，不等破位确认；正式定调出现后本票自动让位，不参与锁定。方向=首小时主动方现状描述，非涨跌预测。</span></td></tr>`);
   }
   /* n80: 日内实时盘面与总纲相反的透明提示——总纲票箱含收盘口径票（多周期/动量过滤吃前日收盘数据，滞后实时），
      日内实时（现价 vs 当日均价VWAP）与总纲相反时如实亮出来，两个口径都对，给处置预案而非静默矛盾 */
@@ -4700,7 +4724,7 @@ function renderStrategyInner(){
         const biasDir=BIAS.side.indexOf('偏多')>=0?'up':(BIAS.side.indexOf('偏空')>=0?'down':null);
         if(dir79&&biasDir&&dir79!==biasDir){
           const _w79=Math.round(Math.abs(live-n79.vwap));
-          rows.push(`<tr><td colspan="2" style="background:rgba(240,180,41,.12);border:1px solid var(--warn);border-radius:6px;padding:6px 10px"><b style="color:var(--warn)">⏳ 口径差提示（n80）</b>　<span style="color:var(--txt)">日内实时盘面偏${dir79==='up'?'多':'空'}（现价 ${live} ${dir79==='up'?'站在':'跌破'}当日均价 ${n79.vwap}，相差 ${_w79} 点），与本卡总纲「${BIAS.side}」方向相反——两者口径不同、都对：总纲票箱含收盘数据票（多周期共振/动量过滤吃的是前日收盘，滞后实时），日内看的是当下盘面。处置参照「顺·观望」口诀：更可能是回调/反弹而非转势，降仓+严格短线止损+勿扛单，若日内方向持续走强收复锚向，总纲下帧有望翻面。</span></td></tr>`);
+          FG.prov.push(`<tr><td colspan="2" style="background:rgba(240,180,41,.12);border:1px solid var(--warn);border-radius:6px;padding:6px 10px"><b style="color:var(--warn)">⏳ 口径差提示（n80）</b>　<span style="color:var(--txt)">日内实时盘面偏${dir79==='up'?'多':'空'}（现价 ${live} ${dir79==='up'?'站在':'跌破'}当日均价 ${n79.vwap}，相差 ${_w79} 点），与本卡总纲「${BIAS.side}」方向相反——两者口径不同、都对：总纲票箱含收盘数据票（多周期共振/动量过滤吃的是前日收盘，滞后实时），日内看的是当下盘面。处置参照「顺·观望」口诀：更可能是回调/反弹而非转势，降仓+严格短线止损+勿扛单，若日内方向持续走强收复锚向，总纲下帧有望翻面。</span></td></tr>`);
         }
       }
     }catch(e){}
@@ -4719,7 +4743,7 @@ function renderStrategyInner(){
           const flipTxt=BP.dir==='空'
             ?'≥ <b style="color:var(--ok)">'+hiLine+'</b> → 明日×2动量票由空转多；'+(loLine+1)+'–'+(hiLine-1)+' → 明日单日动量弃权（×2票消失，3日累计≥1.5%才×1补位）；≤ <b style="color:var(--risk)">'+loLine+'</b> → 维持×2偏空'
             :'≤ <b style="color:var(--risk)">'+loLine+'</b> → 明日×2动量票由多转空；'+(loLine+1)+'–'+(hiLine-1)+' → 明日单日动量弃权（×2票消失）；≥ <b style="color:var(--ok)">'+hiLine+'</b> → 维持×2偏多';
-          rows.push(`<tr><td colspan="2" style="background:rgba(120,120,140,.07);border:1px dashed var(--line);border-radius:6px;padding:6px 10px"><b style="color:var(--warn)">🔄 翻面预告（n81）</b>　<span style="color:var(--txt);font-size:12px">动量过滤当前为${BP.dir}向×2权重（前日 ${BP.prevChg>=0?'+':''}${BP.prevChg.toFixed(2)}% 顺势日·收盘口径，盘中不翻面）。昨收 <b>${yc}</b>，明日票向由今日收盘一锤定音：${flipTxt}。盯今日收盘价即可，无须盘中猜总纲何时翻面。</span></td></tr>`);
+          FG.prov.push(`<tr><td colspan="2" style="background:rgba(120,120,140,.07);border:1px dashed var(--line);border-radius:6px;padding:6px 10px"><b style="color:var(--warn)">🔄 翻面预告（n81）</b>　<span style="color:var(--txt);font-size:12px">动量过滤当前为${BP.dir}向×2权重（前日 ${BP.prevChg>=0?'+':''}${BP.prevChg.toFixed(2)}% 顺势日·收盘口径，盘中不翻面）。昨收 <b>${yc}</b>，明日票向由今日收盘一锤定音：${flipTxt}。盯今日收盘价即可，无须盘中猜总纲何时翻面。</span></td></tr>`);
         }
       }
     }catch(e){}
@@ -4807,7 +4831,7 @@ function renderStrategyInner(){
   if(R){
     const t2=R.entry+2*(R.target-R.entry);   /* 第二目标：等距延伸（纯展示换算） */
     const supP=A.sup[0]?A.sup[0].price:null, resP=A.res[0]?A.res[0].price:null;
-    rows.push(`<tr><td><b>推荐入场区间</b></td><td>参考入场 <b class="num">${R.entry.toFixed(0)}</b>（现价附近${R.side==='多'?'，回踩支撑不破再确认':'，反抽压力受阻再确认'}）${supP!=null&&resP!=null?`<br><span style="color:var(--faint)">操作区间参照：支撑 <b class="num" style="color:var(--sup)">${supP.toFixed(0)}</b> ~ 压力 <b class="num" style="color:var(--res)">${resP.toFixed(0)}</b></span>`:''}</td></tr>`);
+    rows.push(`<tr><td><b>推荐入场区间</b></td><td>参考入场 <b class="num" style="color:var(--gold)">${R.entry.toFixed(0)}</b>（现价附近${R.side==='多'?'，回踩支撑不破再确认':'，反抽压力受阻再确认'}）${supP!=null&&resP!=null?`<br><span style="color:var(--faint)">操作区间参照：支撑 <b class="num" style="color:var(--sup)">${supP.toFixed(0)}</b> ~ 压力 <b class="num" style="color:var(--res)">${resP.toFixed(0)}</b></span>`:''}</td></tr>`);
     rows.push(`<tr><td><b>止损价格</b></td><td><b class="num" style="color:var(--risk)">${R.stop.toFixed(0)}</b>　<span style="color:var(--faint)">${R.side==='多'?'支撑下方':'压力上方'}留 0.3×ATR 缓冲（ATR日≈${(A.d.atr||50).toFixed(0)}）</span></td></tr>`);
     rows.push(`<tr><td><b>止盈目标</b></td><td>第一目标 <b class="num" style="color:var(--ok)">${R.target.toFixed(0)}</b>（${R.side==='多'?'压力位':'支撑位'}）；第二目标 <b class="num" style="color:var(--ok)">${t2.toFixed(0)}</b>（等距延伸，步长=入场→第一目标距离 ${Math.abs(R.target-R.entry).toFixed(0)} 点）</td></tr>`);
     rows.push(`<tr><td><b>预估盈亏比</b></td><td><b class="num">${R.rr!=null?R.rr.toFixed(2):'--'}R</b>${R.pass?(R.edge?'　<span style="color:var(--gold)">≥1.2R 达标（贴线）</span>':'　<span style="color:var(--ok)">≥1.2R 达标</span>'):(R.edge?'　<span style="color:var(--gold)">1.15~1.2R 边界区（贴线，一跳即翻转）</span>':'　<span style="color:var(--risk)">&lt;1.2R，位置/空间不划算，不推荐开仓</span>')}</td></tr>`);
@@ -4816,9 +4840,9 @@ function renderStrategyInner(){
   }
   /* n23 日内顺势口径明细（回测S1打法，不参与打分/评级） */
   if(BP.on){
-    rows.push(`<tr><td><b>日内顺势口径</b><br><span style="font-weight:400;color:var(--faint)">回测S1 · 破位跟进</span></td><td>前日涨跌 <b class="num">${BP.prevChg.toFixed(2)}%</b>（|涨跌|≥0.5%=顺势积极日）· ${BP.dir}向触发位 <b class="num">${BP.trig.toFixed(0)}</b>（前日${BP.dir==='多'?'高点':'低点'}与区间${BP.dir==='多'?'压力':'支撑'}取${BP.dir==='多'?'高':'低'}）· 跟进区 ±${BP.zoneW.toFixed(0)} 点${BP.rtBreak?'<b style="color:var(--risk)">（n60：实时已破'+BP.rtBreak+'，跟进资格失效）</b>':(BP.inZone?'<b style="color:var(--gold)">（当前已入跟进区）</b>':'')}<br>触发后纪律：止损 1.5×ATR日 · 止盈 1.2×ATR日达标即走 · 45分钟未走出0.3×ATR时间止损 · 14:15停新仓 · 不隔夜<br><span style="color:var(--faint)">n63 回测标注：73笔（13合约近10月）中72笔为45分钟时间止损离场、TP/SL零触发——止盈/止损价是纪律参考位而非预期成交位，多数交易的实际离场是时间止损，请勿按"能等到止盈价"设定预期</span>${BP.breakTxt?'<br>突破状态：'+esc(BP.breakTxt):''}${BP.downgrade?'<br><b style="color:var(--warn)">⚠ 降级规则：前日大阳(≥1%)+今日未高开 → 轻仓或等回踩</b>':''}${S.mode==='close'?'<br><span style="color:var(--faint)">当前为收盘复盘模式：以上作为次日预案参考</span>':''}</td></tr>`);
+    FG.shunshi.push(`<tr><td><b>日内顺势口径</b><br><span style="font-weight:400;color:var(--faint)">回测S1 · 破位跟进</span></td><td>前日涨跌 <b class="num">${BP.prevChg.toFixed(2)}%</b>（|涨跌|≥0.5%=顺势积极日）· ${BP.dir}向触发位 <b class="num">${BP.trig.toFixed(0)}</b>（前日${BP.dir==='多'?'高点':'低点'}与区间${BP.dir==='多'?'压力':'支撑'}取${BP.dir==='多'?'高':'低'}）· 跟进区 ±${BP.zoneW.toFixed(0)} 点${BP.rtBreak?'<b style="color:var(--risk)">（n60：实时已破'+BP.rtBreak+'，跟进资格失效）</b>':(BP.inZone?'<b style="color:var(--gold)">（当前已入跟进区）</b>':'')}<br>触发后纪律：止损 1.5×ATR日 · 止盈 1.2×ATR日达标即走 · 45分钟未走出0.3×ATR时间止损 · 14:15停新仓 · 不隔夜<br><span style="color:var(--faint)">n63 回测标注：73笔（13合约近10月）中72笔为45分钟时间止损离场、TP/SL零触发——止盈/止损价是纪律参考位而非预期成交位，多数交易的实际离场是时间止损，请勿按"能等到止盈价"设定预期</span>${BP.breakTxt?'<br>突破状态：'+esc(BP.breakTxt):''}${BP.downgrade?'<br><b style="color:var(--warn)">⚠ 降级规则：前日大阳(≥1%)+今日未高开 → 轻仓或等回踩</b>':''}${S.mode==='close'?'<br><span style="color:var(--faint)">当前为收盘复盘模式：以上作为次日预案参考</span>':''}</td></tr>`);
   }else if(BP.why.length){
-    rows.push(`<tr><td><b>日内顺势口径</b><br><span style="font-weight:400;color:var(--faint)">回测S1 · 方向过滤</span></td><td><span style="color:var(--dim)">${esc(BP.why[0])}</span></td></tr>`);
+    FG.shunshi.push(`<tr><td><b>日内顺势口径</b><br><span style="font-weight:400;color:var(--faint)">回测S1 · 方向过滤</span></td><td><span style="color:var(--dim)">${esc(BP.why[0])}</span></td></tr>`);
   }
   /* ② 建议仓位：评级纪律映射（连亏2笔减半 / 3笔锁仓） */
   const half=s=>(S.losses&&S.losses.n===2)?`（连亏2笔，仓位减半→${s}）`:'';
@@ -4848,7 +4872,7 @@ function renderStrategyInner(){
       if(MF.alerts.length) ban.push('⚠ 存在资金背离（见上）：方案A要求——背离不改评级与总分，但人工评估时必须逐条复核一票否决条件，确认无诱多/诱空陷阱后再决策');
     }
   }
-  rows.push(`<tr><td><b>禁止入场触发条件</b></td><td>${ban.join('<br>')}</td></tr>`);
+  FG.ban.push(`<tr><td><b>禁止入场触发条件</b></td><td>${ban.join('<br>')}</td></tr>`);
   /* n17: 数据截至徽标 + 陈旧检测——本卡指标全部由 S.bars 实时重算，若日线数据冻结则明示数据年龄并阻断误读 */
   const dLastD=S.bars.d.length?bjStr(new Date(S.bars.d[S.bars.d.length-1].t)):null;
   const todayStr=bjStr(bj());
@@ -4859,6 +4883,11 @@ function renderStrategyInner(){
    (dataStale?`<div style="margin:0 0 6px;padding:8px 10px;border-radius:8px;background:rgba(230,72,61,.15);border:1px solid #e6483d;color:#ff8a80;font-size:12px;line-height:1.6"><b>⛔ 本卡指标基于截至 ${dLastD} 的日线计算，今日（${todayStr}，交易日）日线尚未更新</b>——设备数据源可能被拦截。请先按顶部看门狗提示修复数据，在此之前请勿按本卡价位操作。</div>`:'')+
    `<div class="recaph" style="border-left-color:var(--purple)">🤖 AI 策略输出（评级+价位+一票否决自动生成，非交易指令）</div>`+
    `<div class="lvlwrap"><table class="lvl"><tr><th style="width:130px">项目</th><th>内容</th></tr>${rows.join('')}</table></div>`+
+   fsec('🧭 大周期锚与顺逆势一致性',FG.anchor)+
+   fsec('📋 决策口诀速查（锚×票箱×日内）',FG.koujue)+
+   fsec('⚡ 暂定总纲 · 口径差 · 翻面预告',FG.prov)+
+   fsec('📈 日内顺势口径（回测S1）',FG.shunshi)+
+   fsec('⛔ 禁止入场触发条件',FG.ban)+
    `<div class="sec" style="font-size:10px;color:var(--faint);margin-top:6px">本区块由既有打分（总分 ${A.total}）、关键价位（支撑 ${A.sup[0]?A.sup[0].price.toFixed(0):'--'} / 压力 ${A.res[0]?A.res[0].price.toFixed(0):'--'}）与一票否决规则自动汇总生成，未新增任何计算；参数为量化参考位，是否开仓与实际执行由人工决定，盈亏自负。</div>`;
   /* n32: 信号对账——live盘中每次渲染尝试落快照（状态变化才真正写入），并限频刷新统计卡 */
   sigSnapshot(A);
@@ -6085,13 +6114,8 @@ function bindUI(){
   $('jTpl').addEventListener('click',jTpl);
   /* n78: 页面打开即自动预填当日日期（仅空字段，其余背景仍一键「⚡ 今日模板」生成） */
   if(jEls.day&&!jEls.day.value) jEls.day.value=bjStr(bj()).slice(5).replace('-','');
-  /* 折叠/展开 */
-  $('jFoldBtn').addEventListener('click',()=>{
-    const f=$('jFold'), open=f.style.display!=='none';
-    f.style.display=open?'none':'block';
-    $('jFoldBtn').textContent=open?'▾ 展开':'▴ 收起';
-    if(!open) renderJournal();
-  });
+  /* n108: jFold 手写折叠已换全局 foldable 组件（h3 点击开合）；日志内容改常驻渲染，展开即见 */
+  renderJournal();
   /* ---- 当日连亏计数（纪律模块：2笔仓位减半，3笔锁仓停新单）+ 历史最大连亏 + 简易回撤 ---- */
   const lossRender=()=>{
     const n=S.losses.n;
@@ -6135,12 +6159,7 @@ function bindUI(){
     const fallback=()=>{ const ta=document.createElement('textarea'); ta.value=txt; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); try{ document.execCommand('copy'); done(); }catch(e){ alert('复制失败，请手动全选复制'); } document.body.removeChild(ta); };
     if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(done).catch(fallback); } else fallback();
   };
-  /* k3-5 折叠面板预留：默认折叠案例库，复盘卡片默认展开 */
-  $('caseFoldBtn').onclick=()=>{
-    const f=$('caseFold'), open=f.style.display!=='none';
-    f.style.display=open?'none':'block';
-    $('caseFoldBtn').textContent=open?'▸ 展开':'▾ 收起';
-  };
+  /* n108: caseFold 手写折叠已换全局 foldable 组件（h3 点击开合），无需单独监听 */
   /* n4 行情API接入：数据源选择/URL模板持久化 + 立即拉取 */
   $('apiSrcSel').value=LS.get('apiMode')||'0';
   $('apiurl').value=LS.get('apiUrl')||'';
