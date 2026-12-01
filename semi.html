@@ -31,6 +31,7 @@
 <!-- n23: AI策略输出去摆设化：新增日内顺势破位跟进口径（回测S1打法——前日|涨跌|≥0.5%方向过滤+触发位±0.3×ATR跟进区+TP1.2×ATR/SL1.5×ATR+45m时间止损/14:15停新仓/大阳未高开降级），区间等待态改为"等待突破触发"预案；不新增打分计算、不改评级/一票否决 -->
 <!-- n24: 策略卡审查修复：①删空头侧开盘降级（回测大阴+不低开=最优分支+6.23，原逻辑反向误伤）②新增过冲态（价格越过跟进区→"已突破跟进区·不追单"，替代误导性"等待触发"）③盈亏比硬警告条三分流（顺势接管撤红条/等待态黄色衔接/非顺势保留），存档镜像同步五态口径 -->
 <!-- n25: 方向总纲：策略卡顶部新增"今日偏多/偏空/中性"汇总信号——biasSummary透明票箱（多周期共振1票+威科夫量仓1票+现货供需1票+动量方向过滤2票），净差取号偏多/偏空、0中性（n94 简化，原±1略偏档并入）；n94: 盘中滞回锁定（当日首次定调即锁，LS biasLock），消除盘中略偏空↔略偏多来回跳；n94b: 放宽为反向净差≥1且持续≥15分钟才翻面（防僵化+去抖）；不新增计算指标只做加总；存档镜像qual带【今日X】前缀；n94c: 量仓票三修（A横盘区间位置闸门防缓跌误读吸筹/B行为窗口仅今日bar/C对冲15分钟解锁）；n95: 开盘一小时暂定总纲——今日前15根5m bar三条件（净漂移≥±1.0×ATR5+累计仓差≥0.5%OI+贴沿≥70%/≤30%）凑齐→「暂定X·量仓先行·待确认」，仅正式定调前的中性段显示、不参与锁定、增仓组合才给方向（§178建议1）；n96: OI链路兜底——新浪分钟OI被拦设备上EM tick持仓5m槽回填当日bar（S.oiSlots）+oiHist（LS按合约分键留10日）跨日基准，n95 oiBase与deriveLive昨收持仓双链三级兜底，暂定票透出持仓口径标注 -->
+<!-- n107: 盘面板块翻修（2026-12-01 用户UI整体翻修·第一期）——①K线图时段着色分界（10:15-10:30/11:30-13:30淡色竖带+虚线边界，日线不画）②进出场符号层上图：锚档位HI/LO（金/红虚线「上/生」价签）+入场计划触发▲/▼（蓝实线「进」）+止损✕（红虚线「损」）+目标◎（绿虚线「标1/2」），价位参与范围扩展（50%上限防压扁K线），planLines+ep输入2秒节流缓存③手势：按住拖动横移历史K线+双指捏合缩放（轻点保留十字光标）④planCard/entryCard去彩色底框改紧凑符号行⑤RSI三chip收进「⋯更多」折叠（纯显隐）⑥CSS设计变量（圆角/阴影）+统一折叠组件基建；零研判/数据逻辑改动 -->
 <!-- n106: 方向翻面熔断（用户拍板「首方向+最多1次翻转」：横盘震荡日总纲15分钟一翻、忙别时瞥见反向提示就慌）——①当日方向值最多变更1次，第2次方向变更触发（反向去抖满15分钟/中性往返后给出不同方向）不再翻面，当日锁「中性震荡·震荡日」到收盘（biasLock加flips/chop，n94c解锁记prev防中性往返绕开上限）；②震荡日锁后n95暂定总纲停发；③逆转观察横幅降级为弱提示并注明「总纲未变更」（§57：方向反复日=日内无edge日）；n106b 修正n104 upPress增仓方向判反（oiHist日期升序[2]=最新，原[0]>[1]>[2]实为减仓） --><!-- n103/104/105: 傅海棠供给链三件套——n103 月间价差温度计（近月−次月，S.dom补存次月价p+spreadHist建档10日，走势状态行新增📏行）；n104 上沿压力测试预警（regimeCalc pos20≥65%+oiHist连续2日增仓→走势状态行⚠️标注，只标状态不下突破结论）；n105 养殖利润窗口（现货自动价−成本线3.90常数，FS利润分档标「远月供给预期偏松/中性/偏紧」，成本线LS eggCostOverride可覆盖；大连玉米/豆粕东财接口实测无数据，自动报价源待升级） -->
 <!-- n102: 开盘灰条误报修复——_preOpen边界9:15改为9:00（大商所集合竞价8:55-9:00、9:00整开盘，n64f修复#5时点搞错），此前每个交易日9:00-9:15顶部误显示「休市中（开盘前）」灰条，与inSession()口径对齐 -->
 <!-- n101: 策略层漏洞审查修复（2处合约切换状态残留）：①applyContract/rolloverToNext 补清 S.oiSlots——5m持仓槽只带day不带合约，盘中切合约/换月后残留槽会把新合约当日bar用旧合约OI回填，逆转提醒/n95暂定总纲/deriveLive仓差全链误读；②biasLock（n94定调锁）加sym合约维度——切合约后旧合约定调锁不再沿用（旧格式无sym自动重置） -->
@@ -41,6 +42,9 @@
   --txt:#cfd8e6; --dim:#8391a8; --faint:#5a6b85;
   --up:#ef5350; --dn:#26a69a; --warn:#e6a23c; --risk:#e6483d; --ok:#3fb984;
   --res:#ef5350; --sup:#26a69a; --gold:#f0b90b; --blue:#4f9cf9; --purple:#b07af5;
+  /* n107: 设计基建变量——圆角/阴影统一 */
+  --r-lg:14px; --r-md:10px; --r-sm:8px;
+  --shadow-card:0 1px 3px rgba(0,0,0,.35);
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:14px}
@@ -82,9 +86,17 @@ header{position:sticky;top:0;z-index:50;background:rgba(11,14,20,.94);backdrop-f
 /* ---------- layout ---------- */
 main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:10px;padding:10px 12px;max-width:1500px;margin:0 auto}
 @media(max-width:960px){main{grid-template-columns:1fr}}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);padding:10px;box-shadow:var(--shadow-card)}
 .card h3{font-size:13px;color:var(--dim);font-weight:600;margin-bottom:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .card h3 .tag{font-size:10px;padding:2px 6px;border-radius:4px;background:rgba(255,255,255,.06);color:var(--faint);font-weight:400}
+/* n107: 统一折叠组件——h3 点击开合（次要内容默认收起、功能保留），h3 内 .csum 摘要槽常显 */
+.foldable{padding:0}
+.foldable h3{padding:10px 10px 8px;margin:0;cursor:pointer;user-select:none}
+.foldable h3 .chev{color:var(--faint);font-size:11px;margin-left:auto;transition:transform .18s}
+.foldable.closed h3 .chev{transform:rotate(-90deg)}
+.foldable h3 .csum{font-size:11px;color:var(--dim);font-weight:400;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.foldable .fbody{padding:0 10px 10px}
+.foldable.closed .fbody{display:none}
 /* ---------- chart ---------- */
 #chartcard{display:flex;flex-direction:column;min-height:480px;max-height:560px;align-self:start;position:sticky;top:10px} /* n18: 桌面双栏下K线限高不再随右列拉伸+吸顶 */
 .tftabs{display:flex;gap:6px;margin-left:auto}
@@ -1355,9 +1367,9 @@ window.__TRAE_PUSH_INLINE__={
     <!-- n65: 预案卡片独立成卡（class tm tj → 盘面/研判两个Tab都可见；原嵌在"设置"Tab的现货基本面卡里，用户实际看不到） -->
     <div class="card tm tj" id="planCard">
       <h3>锚信号应对预案 <span class="tag">每日开盘复检对照</span></h3>
-      <div class="basisbox" id="planBox" style="border-color:var(--warn);background:rgba(230,162,60,.05)">
-        🎯 <b>锚信号应对预案（纯展示，每日开盘复检对照执行）</b>　<span id="planStateTxt" style="font-size:11px"></span><span id="planProfitTxt" style="font-size:11px"></span><br>
-        <span id="planTxt" style="font-size:12px;line-height:1.8">快照未载入</span>
+      <div id="planBox" style="font-size:12px;line-height:1.75;color:var(--dim)">
+        <span id="planStateTxt" style="font-size:11px"></span><span id="planProfitTxt" style="font-size:11px"></span>
+        <div id="planTxt" style="font-size:12px;line-height:1.8">快照未载入</div>
       </div>
     </div>
 
@@ -1365,17 +1377,17 @@ window.__TRAE_PUSH_INLINE__={
          把方向转成 触发/止损/目标 三件套，实时对照现价给状态；多头=回踩到位+企稳确认，空头=破位+增仓跟随 -->
     <div class="card tm tj" id="entryCard">
       <h3>入场计划卡 <span class="tag">方向 ≠ 买点 · 到位+确认才动手</span></h3>
-      <div class="basisbox" id="entryBox" style="border-color:var(--blue);background:rgba(64,158,255,.05)">
-        <div style="display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;font-size:12px">
-          <label>方向 <select id="epDir" style="background:#1a2332;color:inherit;border:1px solid var(--line);border-radius:4px;padding:2px 4px;font-size:12px"><option value="long">多头回踩</option><option value="short">空头破位</option></select></label>
-          <label>触发 <input id="epTrigger" type="number" step="1" placeholder="如 3198" style="width:62px"></label>
-          <label>止损 <input id="epStop" type="number" step="1" placeholder="如 3165" style="width:62px"></label>
-          <label>目标1 <input id="epT1" type="number" step="1" style="width:62px"></label>
-          <label>目标2 <input id="epT2" type="number" step="1" style="width:62px"></label>
-          <button id="epSuggest" style="background:none;border:1px solid var(--blue);color:var(--blue);font-weight:700;border-radius:6px;padding:2px 8px;font-size:12px;cursor:pointer">⚡自动建议</button>
+      <div id="entryBox">
+        <div style="display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:12px">
+          <select id="epDir" style="background:var(--card2);color:var(--gold);border:1px solid var(--line);border-radius:6px;padding:3px 4px;font-size:12px;font-weight:600"><option value="long">多头回踩</option><option value="short">空头破位</option></select>
+          <label style="font-size:11px;color:var(--faint)">▲进 <input id="epTrigger" type="number" step="1" placeholder="触发位" style="width:58px;background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:3px 4px;font-size:12px"></label>
+          <label style="font-size:11px;color:var(--faint)">✕损 <input id="epStop" type="number" step="1" placeholder="止损位" style="width:58px;background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:3px 4px;font-size:12px"></label>
+          <label style="font-size:11px;color:var(--faint)">◎1 <input id="epT1" type="number" step="1" style="width:58px;background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:3px 4px;font-size:12px"></label>
+          <label style="font-size:11px;color:var(--faint)">◎2 <input id="epT2" type="number" step="1" style="width:58px;background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:3px 4px;font-size:12px"></label>
+          <button id="epSuggest" style="background:none;border:1px solid var(--blue);color:var(--blue);font-weight:700;border-radius:6px;padding:2px 8px;font-size:12px;cursor:pointer">⚡建议</button>
           <button id="epClear" style="background:none;border:1px solid var(--line);color:var(--faint);border-radius:6px;padding:2px 8px;font-size:12px;cursor:pointer">清空</button>
         </div>
-        <div id="entryStatusTxt" style="font-size:12px;line-height:1.7;margin-top:6px">填入触发/止损/目标（或点 ⚡自动建议），此处实时对照现价给状态。</div>
+        <div id="entryStatusTxt" style="font-size:12px;line-height:1.7;margin-top:6px">填入触发/止损/目标（或点 ⚡建议），价位线 ▲进/✕损/◎ 同步画上K线图。</div>
       </div>
     </div>
 
@@ -3696,6 +3708,7 @@ const C = {
 const chart = {
   cv:null, ctx:null, w:0, h:0, dpr:1,
   bars:[], tf:'m5', hover:null, drag:null,
+  planCache:{t:0,d:null},   /* n107: 锚档位+入场计划价位缓存（2秒节流，live每秒重绘不重算） */
   init(){
     this.cv=$('chart'); this.ctx=this.cv.getContext('2d');
     const wrap=$('chartwrap');
@@ -3703,13 +3716,40 @@ const chart = {
     ro.observe(wrap);
     window.addEventListener('resize',()=>this.resize()); /* n22: 窗口尺寸/旋转/缩放联动重排 */
     this.resize();
-    this.cv.addEventListener('mousemove',e=>{ const r=this.cv.getBoundingClientRect(); this.hover={x:e.clientX-r.left,y:e.clientY-r.top}; this.draw(); this.showTip(); });
-    this.cv.addEventListener('mouseleave',()=>{ this.hover=null; $('tip').style.display='none'; this.draw(); });
+    /* n107: 指针手势——按住拖动=横移历史K线（S.view.off），轻点/移动=十字光标，双指捏合=缩放；周期切换/复位归零逻辑不变 */
+    const pxb=()=> (this.w-54)/Math.max(1,S.view.n);   /* 每根bar像素宽 */
+    const panTo=(dx,base)=>{ S.view.off=clamp(base+Math.round(dx/pxb()),0,Math.max(0,this.bars.length-S.view.n)); };
+    this.cv.addEventListener('mousedown',e=>{ this.drag={x:e.clientX,off:S.view.off,moved:false}; });
+    this.cv.addEventListener('mousemove',e=>{
+      const r=this.cv.getBoundingClientRect();
+      if(this.drag&&(e.buttons&1)){
+        const dx=e.clientX-this.drag.x;
+        if(Math.abs(dx)>4) this.drag.moved=true;
+        if(this.drag.moved){ panTo(dx,this.drag.off); this.draw(); return; }
+      }
+      this.hover={x:e.clientX-r.left,y:e.clientY-r.top}; this.draw(); this.showTip();
+    });
+    this.cv.addEventListener('mouseup',()=>{ this.drag=null; });
+    this.cv.addEventListener('mouseleave',()=>{ this.drag=null; this.hover=null; $('tip').style.display='none'; this.draw(); });
     this.cv.addEventListener('wheel',e=>{ e.preventDefault(); const f=e.deltaY>0?1.15:0.87; S.view.n=clamp(Math.round(S.view.n*f),30,240); this.draw(); },{passive:false});
-    /* 触摸：拖动查看十字光标 */
-    this.cv.addEventListener('touchstart',e=>{ if(e.touches.length===1){ const r=this.cv.getBoundingClientRect(); this.hover={x:e.touches[0].clientX-r.left,y:e.touches[0].clientY-r.top}; this.draw(); this.showTip(); } },{passive:true});
-    this.cv.addEventListener('touchmove',e=>{ if(e.touches.length===1){ const r=this.cv.getBoundingClientRect(); this.hover={x:e.touches[0].clientX-r.left,y:e.touches[0].clientY-r.top}; this.draw(); this.showTip(); } },{passive:true});
-    this.cv.addEventListener('touchend',()=>{ /* 保留最后位置 */ });
+    this.cv.addEventListener('touchstart',e=>{
+      if(e.touches.length===2){ this.drag={pinch:Math.abs(e.touches[0].clientX-e.touches[1].clientX),n:S.view.n,off:S.view.off}; }
+      else if(e.touches.length===1){ this.drag={x:e.touches[0].clientX,off:S.view.off,moved:false}; }
+    },{passive:false});
+    this.cv.addEventListener('touchmove',e=>{
+      if(this.drag&&this.drag.pinch&&e.touches.length===2){
+        e.preventDefault();
+        const d=Math.abs(e.touches[0].clientX-e.touches[1].clientX);
+        S.view.n=clamp(Math.round(this.drag.n*this.drag.pinch/Math.max(20,d)),30,240); this.draw();
+      }else if(this.drag&&!this.drag.pinch&&e.touches.length===1){
+        const r=this.cv.getBoundingClientRect();
+        const dx=e.touches[0].clientX-this.drag.x;
+        if(Math.abs(dx)>6) this.drag.moved=true;
+        if(this.drag.moved){ e.preventDefault(); panTo(dx,this.drag.off); this.draw(); }
+        else{ this.hover={x:e.touches[0].clientX-r.left,y:e.touches[0].clientY-r.top}; this.draw(); this.showTip(); }
+      }
+    },{passive:false});
+    this.cv.addEventListener('touchend',()=>{ this.drag=null; /* 轻点位置保留十字光标 */ });
   },
   resize(){
     const wrap=$('chartwrap');
@@ -3721,6 +3761,22 @@ const chart = {
     this.draw();
   },
   setData(bars,tf){ this.bars=bars; this.tf=tf; this.draw(); },
+  getPlanData(){   /* n107: 锚档位+入场计划——2秒节流，供 draw 画符号线；planLines/输入框读取失败静默跳过 */
+    const now=Date.now();
+    if(this.planCache.d && now-this.planCache.t<2000) return this.planCache.d;
+    const d={hi:null,lo:null,ep:null};
+    try{
+      if(typeof planLines==='function'){ const PL=planLines(); if(PL){ d.hi=PL.HI; d.lo=PL.LO; } }
+    }catch(_e){}
+    try{
+      const gv=id=>{ const el=document.getElementById(id); const v=el?parseFloat(el.value):NaN; return isFinite(v)&&v>0?v:null; };
+      const tr=gv('epTrigger'), st=gv('epStop'), t1=gv('epT1'), t2=gv('epT2');
+      const dirEl=document.getElementById('epDir'); const dir=dirEl&&dirEl.value==='short'?'short':'long';
+      if(tr!=null||st!=null||t1!=null||t2!=null) d.ep={dir,tr,st,t1,t2};
+    }catch(_e){}
+    this.planCache={t:now,d};
+    return d;
+  },
   layout(){
     const padR=54, padB=20, padT=8;
     const priceH=this.h*0.60, volH=this.h*0.15, oiH=this.h*0.18;
@@ -3746,6 +3802,15 @@ const chart = {
     for(const b of seg){ hi=Math.max(hi,b.h); lo=Math.min(lo,b.l); }
     if(A){ if(A.res[0]) hi=Math.max(hi,Math.min(A.res[0].price, hi+ (hi-lo)*0.5)); if(A.sup[0]) lo=Math.min(lo,Math.max(A.sup[0].price, lo-(hi-lo)*0.5)); }
     const pad=(hi-lo)*0.06||5; hi+=pad; lo-=pad;
+    /* n107: 锚档位/入场计划价位参与范围扩展（与支撑压力同款上限，防压扁K线；超限价位线不画） */
+    {
+      const PD=this.getPlanData();
+      const span=hi-lo;
+      const ls=[PD.hi,PD.lo];
+      if(PD.ep) ls.push(PD.ep.tr,PD.ep.st,PD.ep.t1,PD.ep.t2);
+      for(const p of ls){ if(p!=null&&isFinite(p)){ hi=Math.max(hi,Math.min(p,hi+span*0.5)); lo=Math.min(lo,Math.max(p,lo-span*0.5)); } }
+      this._PD=PD;
+    }
     const X=i=> L.x0 + (i+0.5)*(L.x1-L.x0)/seg.length;
     const Y=p=> L.pBot - (p-lo)/(hi-lo)*(L.pBot-L.pTop);
     const slotW=(L.x1-L.x0)/seg.length, bw=Math.max(1.5, slotW*0.62);
@@ -3764,6 +3829,26 @@ const chart = {
       ctx.beginPath(); ctx.moveTo(x,L.pTop); ctx.lineTo(x,L.oBot); ctx.stroke();
       ctx.fillStyle=C.axis; ctx.textAlign='center';
       ctx.fillText(this.tf==='d'? new Date(seg[i].t).toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'}) : fmtT(seg[i].t), x, L.oBot+13);
+    }
+    /* ---- n107: 时段着色分界——10:15-10:30 / 11:30-13:30 休市段淡色竖带（一眼分清上午/下午），日线不画 ---- */
+    if(this.tf!=='d'){
+      const mo=t=>{ const d=new Date(t); return d.getHours()*60+d.getMinutes(); };
+      for(let i=1;i<seg.length;i++){
+        const p1=mo(seg[i-1].t), p2=mo(seg[i].t);
+        const sameDay=new Date(seg[i-1].t).toDateString()===new Date(seg[i].t).toDateString();
+        const brk=(p1<615&&p2>=630)||(p1<690&&p2>=810&&p2<870);
+        if(sameDay&&brk){
+          const xa=X(i-1)+slotW*0.5, xb=X(i)-slotW*0.5;
+          if(xb-xa>2){
+            ctx.fillStyle='rgba(255,255,255,0.045)';
+            ctx.fillRect(xa,L.pTop,xb-xa,L.oBot-L.pTop);
+            ctx.setLineDash([2,4]); ctx.strokeStyle='rgba(255,255,255,0.12)';
+            ctx.beginPath(); ctx.moveTo(xa,L.pTop); ctx.lineTo(xa,L.oBot); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(xb,L.pTop); ctx.lineTo(xb,L.oBot); ctx.stroke();
+            ctx.setLineDash([]);
+          }
+        }
+      }
     }
     /* ---- 盘面最高/最低标记线（5%白，用户偏好极淡） ---- */
     let dHi=-1e9,dLo=1e9,dHiX=0,dLoX=0;
@@ -3849,6 +3934,40 @@ const chart = {
         for(let i=startIdx;i<bars.length-off;i++){ if(ma[i]!=null) arr.push([X(i-startIdx),Y(ma[i])]); }
         if(arr.length>1){ ctx.strokeStyle=maC[k]; ctx.lineWidth=1.2; ctx.beginPath(); arr.forEach((p,j)=>j?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.stroke(); }
       });
+    }
+    /* ---- n107: 进出场符号层——锚档位线（上/死）+ 入场计划（▲进/✕损/◎标），右侧色块价签防重叠 ---- */
+    {
+      const PD=this._PD||this.getPlanData();
+      const tags=[];
+      const lvl=(p,col,dash,sym,lab,bg)=>{
+        if(p==null||!isFinite(p)||p<lo||p>hi) return;
+        const y=Y(p);
+        ctx.setLineDash(dash); ctx.strokeStyle=col; ctx.lineWidth=1.2;
+        ctx.beginPath(); ctx.moveTo(L.x0,y); ctx.lineTo(L.x1,y); ctx.stroke();
+        ctx.setLineDash([]);
+        tags.push({y,sym:sym+' '+lab+' '+p.toFixed(0),bg});
+      };
+      if(PD.hi!=null) lvl(PD.hi,'rgba(240,185,11,.8)',[7,4],'上','线','rgba(240,185,11,.92)');
+      if(PD.lo!=null) lvl(PD.lo,'rgba(230,72,61,.8)',[7,4],'生','死','rgba(230,72,61,.92)');
+      if(PD.ep){
+        const e=PD.ep;
+        const ecol=e.dir==='long'?'#4f9cf9':'#4dd0e1', ebg=e.dir==='long'?'rgba(79,156,249,.95)':'rgba(77,208,225,.9)';
+        if(e.tr!=null) lvl(e.tr,ecol,[6,3],e.dir==='long'?'▲':'▼','进',ebg);
+        if(e.st!=null) lvl(e.st,'rgba(230,72,61,.9)',[4,3],'✕','损','rgba(230,72,61,.92)');
+        if(e.t1!=null) lvl(e.t1,'rgba(63,185,132,.9)',[2,4],'◎','标1','rgba(63,185,132,.92)');
+        if(e.t2!=null) lvl(e.t2,'rgba(63,185,132,.75)',[2,4],'◎','标2','rgba(63,185,132,.78)');
+      }
+      if(tags.length){
+        tags.sort((a,b)=>a.y-b.y);
+        let ly=-999;
+        for(const t of tags){
+          const y=Math.min(Math.max(t.y,ly+15),L.oBot-9); ly=y;
+          ctx.fillStyle=t.bg; ctx.fillRect(L.x1,y-7,52,14);
+          ctx.fillStyle='#fff'; ctx.font='bold 9px system-ui'; ctx.textAlign='left';
+          ctx.fillText(t.sym,L.x1+4,y+3);
+        }
+        ctx.font='10px system-ui';
+      }
     }
     /* ---- 现价线 ---- */
     const last=seg[seg.length-1];
@@ -3964,8 +4083,8 @@ function renderHeader(){
   if(S.errStreak>=3) dot.className='err';
   else if(Date.now()-S.lastOK>30000) dot.className='stale';
   else dot.className='';
-  /* chips */
-  const chips=[];
+  /* chips（n107: RSI三枚收进「⋯更多」折叠，状态存 window 防每秒重建丢态） */
+  const chips=[]; const moreChips=[];
   if(L){
     /* n29: 残缺行情守卫（P1）——当日K线缺失时开/高/低/量不渲染假值 */
     const incomplete = !L.isToday || (L.dayVol===0 && L.dayOpen===L.dayH && L.dayH===L.dayL);
@@ -3984,12 +4103,14 @@ function renderHeader(){
       chips.push(`<span class="chip">仓差<b class="num" style="color:${L.oiDelta>=0?C.up:C.dn}">${L.oiDelta>0?'+':''}${fmtN(L.oiDelta)}</b></span>`);
     }
     if(A){
-      chips.push(`<span class="chip">RSI日<b class="num">${A.d.rsi!=null?A.d.rsi.toFixed(1):'--'}</b></span>`);
-      chips.push(`<span class="chip">RSI60分<b class="num">${A.h1.rsi!=null?A.h1.rsi.toFixed(1):'--'}</b></span>`);
-      chips.push(`<span class="chip">RSI5分<b class="num">${A.m5.rsi!=null?A.m5.rsi.toFixed(1):'--'}</b></span>`);
+      moreChips.push(`<span class="chip">RSI日<b class="num">${A.d.rsi!=null?A.d.rsi.toFixed(1):'--'}</b></span>`);
+      moreChips.push(`<span class="chip">RSI60分<b class="num">${A.h1.rsi!=null?A.h1.rsi.toFixed(1):'--'}</b></span>`);
+      moreChips.push(`<span class="chip">RSI5分<b class="num">${A.m5.rsi!=null?A.m5.rsi.toFixed(1):'--'}</b></span>`);
     }
   }
-  $('chips').innerHTML=chips.join('');
+  /* n107: 次要指标折叠——RSI三chip收进「⋯更多」，点击展开/收起（纯显隐，功能保留） */
+  $('chips').innerHTML=chips.join('')
+    +(moreChips.length?`<span class="chip" style="cursor:pointer;color:var(--gold)" onclick="window._chipsMoreOpen=!window._chipsMoreOpen;this.textContent=window._chipsMoreOpen?'收起 ⋯':'⋯ 更多';var m=document.getElementById('chipsMore');m.style.display=window._chipsMoreOpen?'contents':'none'">${window._chipsMoreOpen?'收起 ⋯':'⋯ 更多'}</span><span id="chipsMore" style="display:${window._chipsMoreOpen?'contents':'none'}">${moreChips.join('')}</span>`:'');
 }
 
 function renderPanels(){
@@ -5544,8 +5665,9 @@ function bindUI(){
       let hit=false;
       if(L.lastC!=null){ if(t.k==='hi') hit=L.lastC>=HI; else if(t.k==='mid') hit=L.lastC>=LO&&L.lastC<HI; else hit=L.lastC<LO; }
       const c=t.cls==='ok'?'var(--ok)':(t.cls==='warn'?'var(--warn)':'var(--risk)');
-      return '<b style="color:'+c+'">'+(hit?'▶ ':'　')+t.cond+'</b> → '+t.act+(hit?'　<b style="color:'+c+'">◀ 当前档位（'+S.contract+' 最近收盘 '+L.lastC+'）</b>':'');
-    }).join('<br>');
+      /* n107: 档位行去框化——命中行左侧3px色条+▶，未命中行弱化 */
+      return '<div style="padding:2px 0 2px 8px;border-left:3px solid '+(hit?c:'transparent')+';opacity:'+(hit?'1':'.62')+'"><b style="color:'+c+'">'+(hit?'▶ ':'')+t.cond+'</b> → '+t.act+(hit?'　<b style="color:'+c+'">◀ 当前档位（'+S.contract+' 最近收盘 '+L.lastC+'）</b>':'')+'</div>';
+    }).join('');
   }
   window.renderPlan=renderPlan;   /* n65: 立即挂全局，保证 renderHeader 的 typeof 检查能命中（不等首次调用） */
   /* ===================== n74: 入场计划卡 =====================
@@ -6166,6 +6288,12 @@ function bindUI(){
   var saved=null; try{saved=localStorage.getItem(KEY)}catch(e){}
   apply(saved||'market',false);
 })();
+/* n107: 统一折叠组件——点击卡头（.foldable h3）开合；卡头内的按钮/输入框不受影响 */
+document.addEventListener('click',function(e){
+  var h=e.target.closest('.foldable h3'); if(!h) return;
+  if(e.target.closest('button,select,input,a,label')) return;
+  var c=h.closest('.foldable'); if(c)c.classList.toggle('closed');
+});
 </script>
 </body>
 </html>
