@@ -5962,11 +5962,11 @@ function bindUI(){
     /* n109: 自动价始终覆盖录入框（含此前手动值），不再要求手动点「一键填入」确认 */
     let touched=false;
     if(cur!==v){ $('spotToday').value=v; touched=true; }
-    if(pv!=null&&(!yest||(yestAuto&&yest!==pv))){ $('spotYest').value=pv; touched=true; }
+    if(pv!=null&&yest!==pv){ $('spotYest').value=pv; touched=true; }   /* n109: 昨日价同步始终覆盖（含旧手动值），保持环比口径一致 */
     if(touched){
       LS.set('f9Fill',{d:F9.date,v:v,p:pv||''});
       spotChange();
-      if(tip) tip.textContent='✔ 已自动填入今日现货价 '+v+'（口径：'+(F9.src||'F9现货18区均价')+'，数据日 '+F9.date+'）并重算；托管值每日随自动源刷新，手动改动后不再覆盖';
+      if(tip) tip.textContent='✔ 已自动填入今日/昨日现货价 '+v+' / '+(pv||'-')+'（口径：'+(F9.src||'F9现货18区均价')+'，数据日 '+F9.date+'）并重算；每日随自动源自动刷新';
     }
   }
   async function fetchF9Spot18(){
