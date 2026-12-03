@@ -31,6 +31,7 @@
 <!-- n23: AI策略输出去摆设化：新增日内顺势破位跟进口径（回测S1打法——前日|涨跌|≥0.5%方向过滤+触发位±0.3×ATR跟进区+TP1.2×ATR/SL1.5×ATR+45m时间止损/14:15停新仓/大阳未高开降级），区间等待态改为"等待突破触发"预案；不新增打分计算、不改评级/一票否决 -->
 <!-- n24: 策略卡审查修复：①删空头侧开盘降级（回测大阴+不低开=最优分支+6.23，原逻辑反向误伤）②新增过冲态（价格越过跟进区→"已突破跟进区·不追单"，替代误导性"等待触发"）③盈亏比硬警告条三分流（顺势接管撤红条/等待态黄色衔接/非顺势保留），存档镜像同步五态口径 -->
 <!-- n25: 方向总纲：策略卡顶部新增"今日偏多/偏空/中性"汇总信号——biasSummary透明票箱（多周期共振1票+威科夫量仓1票+现货供需1票+动量方向过滤2票），净差取号偏多/偏空、0中性（n94 简化，原±1略偏档并入）；n94: 盘中滞回锁定（当日首次定调即锁，LS biasLock），消除盘中略偏空↔略偏多来回跳；n94b: 放宽为反向净差≥1且持续≥15分钟才翻面（防僵化+去抖）；不新增计算指标只做加总；存档镜像qual带【今日X】前缀；n94c: 量仓票三修（A横盘区间位置闸门防缓跌误读吸筹/B行为窗口仅今日bar/C对冲15分钟解锁）；n95: 开盘一小时暂定总纲——今日前15根5m bar三条件（净漂移≥±1.0×ATR5+累计仓差≥0.5%OI+贴沿≥70%/≤30%）凑齐→「暂定X·量仓先行·待确认」，仅正式定调前的中性段显示、不参与锁定、增仓组合才给方向（§178建议1）；n96: OI链路兜底——新浪分钟OI被拦设备上EM tick持仓5m槽回填当日bar（S.oiSlots）+oiHist（LS按合约分键留10日）跨日基准，n95 oiBase与deriveLive昨收持仓双链三级兜底，暂定票透出持仓口径标注 -->
+<!-- n111: 关键价位破位翻转——keyLevels 把跌破的前波段低点并入压力(反抽位)、收复的前波段高点并入支撑(回抽位)：修复「破位后旧支撑从面板消失」（12-03 上午反弹高点3168=11-30破位低点，面板却无此位）；三处调用(实时面板/复盘levelTest/收盘更新)与空头止损位、压力带滞涨检测同步受益，不动打分与一票否决 -->
 <!-- n110: 云端自动备份——_BK_KEYS 全部 localStorage 数据自动静默备份到用户自己的 GitHub secret Gist：新增「☁️ 云端自动备份」设置卡（PAT 只存本机 LS ghBkToken，首次推送自动建 gist、之后 PATCH 同一 gist），触发=载入5s当日未推静默推一次+核心键LS.set后45s防抖推送（LS._hook）+切后台冲刷；恢复=拉gist→confirm→逐键写回→刷新；n91每日导出提醒改为仅在未配置云端时弹出 -->
 <!-- n109: 快照全自动接管（2026-12-01 用户要求「手动操作都改自动、数据每日更新」）——①现货价自动填入：移除「手动值永久尊重」，每日自动价始终覆盖打分卡录入框；②仓单快照自动化：新增 wrsnap.json 数据管线（wr_daily_fetch.js 每日17:30随现货任务推送 TDX F9 仓单日报，note自带近5日序列），页面 fetchWrsnapAuto 优先加载、失败回退硬编码；③排名自动源不变；零仓单不误报「未更新」告警保留 -->
 <!-- n108c: 快照告警修复（2026-12-01 收盘后巡检）——①仓单快照实测更新：F9序列11-19起零星注册(2~20张/日)、11-30月末注销归零，硬编码快照日期/备注同步为真实状态；②零仓单(total=0)不再误报「N天未更新」告警（有仓单且过期才告警）；③现货停更系11-30定时任务失败，已手动补跑spot18管线推送12-01数据（commit 42a98dcc），页面读spot18.json自动恢复 -->
@@ -2620,8 +2621,11 @@ function classifyTrend(sw, atrRef){
 /* 关键价位：日线波段点聚类，仅保留重要位置 */
 function keyLevels(dBars, price, atrD){
   const sw=swings(dBars,3);
-  const hs=sw.filter(s=>s.high).map(s=>s.price).filter(p=>p>price+3);
-  const ls=sw.filter(s=>!s.high).map(s=>s.price).filter(p=>p<price-3);
+  const hs=sw.filter(s=>s.high).map(s=>s.price);
+  const ls=sw.filter(s=>!s.high).map(s=>s.price);
+  /* n111: 支撑/压力破位翻转（2026-12-03 午间复盘）——跌破的前波段低点转反抽压力、收复的前波段高点转回抽支撑。原口径只认「高过现价的低点=支撑 / 低过现价的高点=压力」，破位后旧位两头落空从面板消失：当日反弹高点3168恰=11-30破位低点（前支撑转阻力）却无处显示，空头止损位/压力带滞涨/关键位验证全部缺最近真实阻力 */
+  const resArr=hs.filter(p=>p>price+3).concat(ls.filter(p=>p>price+3));
+  const supArr=ls.filter(p=>p<price-3).concat(hs.filter(p=>p<price-3));
   function cluster(arr,isRes){
     const out=[];
     arr.sort((a,b)=>isRes?a-b:b-a);
@@ -2632,7 +2636,7 @@ function keyLevels(dBars, price, atrD){
     }
     return out;
   }
-  return { res: cluster(hs,true).slice(0,3), sup: cluster(ls,false).slice(0,3) };
+  return { res: cluster(resArr,true).slice(0,3), sup: cluster(supArr,false).slice(0,3) };
 }
 function positionInRange(price,sup1,res1){
   if(sup1==null||res1==null) return '中间';
