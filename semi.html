@@ -32,6 +32,7 @@
 <!-- n24: 策略卡审查修复：①删空头侧开盘降级（回测大阴+不低开=最优分支+6.23，原逻辑反向误伤）②新增过冲态（价格越过跟进区→"已突破跟进区·不追单"，替代误导性"等待触发"）③盈亏比硬警告条三分流（顺势接管撤红条/等待态黄色衔接/非顺势保留），存档镜像同步五态口径 -->
 <!-- n25: 方向总纲：策略卡顶部新增"今日偏多/偏空/中性"汇总信号——biasSummary透明票箱（多周期共振1票+威科夫量仓1票+现货供需1票+动量方向过滤2票），净差取号偏多/偏空、0中性（n94 简化，原±1略偏档并入）；n94: 盘中滞回锁定（当日首次定调即锁，LS biasLock），消除盘中略偏空↔略偏多来回跳；n94b: 放宽为反向净差≥1且持续≥15分钟才翻面（防僵化+去抖）；不新增计算指标只做加总；存档镜像qual带【今日X】前缀；n94c: 量仓票三修（A横盘区间位置闸门防缓跌误读吸筹/B行为窗口仅今日bar/C对冲15分钟解锁）；n95: 开盘一小时暂定总纲——今日前15根5m bar三条件（净漂移≥±1.0×ATR5+累计仓差≥0.5%OI+贴沿≥70%/≤30%）凑齐→「暂定X·量仓先行·待确认」，仅正式定调前的中性段显示、不参与锁定、增仓组合才给方向（§178建议1）；n96: OI链路兜底——新浪分钟OI被拦设备上EM tick持仓5m槽回填当日bar（S.oiSlots）+oiHist（LS按合约分键留10日）跨日基准，n95 oiBase与deriveLive昨收持仓双链三级兜底，暂定票透出持仓口径标注 -->
 <!-- n111: 关键价位破位翻转——keyLevels 把跌破的前波段低点并入压力(反抽位)、收复的前波段高点并入支撑(回抽位)：修复「破位后旧支撑从面板消失」（12-03 上午反弹高点3168=11-30破位低点，面板却无此位）；三处调用(实时面板/复盘levelTest/收盘更新)与空头止损位、压力带滞涨检测同步受益，不动打分与一票否决 -->
+<!-- n112: 日线结构锚滞后确认（2026-12-04 午间）——原3日滑动窗单根新收盘K破单调即改判（12-04开盘12-03低点3125>12-02低点3102→当日↓直接翻→），「大周期」一日一翻名不副实；改为d0/d1双窗口滞后确认：当日窗失单调但前窗仍单调→软锚黄牌维持原方向（soft标记+⚠松动），连续两日窗均失单调→才降级中性；用户可见标签「大周期锚」全量改「日线结构锚」（多周期校验里的"大小周期"措辞不动）；纯bars双窗口计算无持久化状态，开盘锁定全天不变 -->
 <!-- n110: 云端自动备份——_BK_KEYS 全部 localStorage 数据自动静默备份到用户自己的 GitHub secret Gist：新增「☁️ 云端自动备份」设置卡（PAT 只存本机 LS ghBkToken，首次推送自动建 gist、之后 PATCH 同一 gist），触发=载入5s当日未推静默推一次+核心键LS.set后45s防抖推送（LS._hook）+切后台冲刷；恢复=拉gist→confirm→逐键写回→刷新；n91每日导出提醒改为仅在未配置云端时弹出 -->
 <!-- n109: 快照全自动接管（2026-12-01 用户要求「手动操作都改自动、数据每日更新」）——①现货价自动填入：移除「手动值永久尊重」，每日自动价始终覆盖打分卡录入框；②仓单快照自动化：新增 wrsnap.json 数据管线（wr_daily_fetch.js 每日17:30随现货任务推送 TDX F9 仓单日报，note自带近5日序列），页面 fetchWrsnapAuto 优先加载、失败回退硬编码；③排名自动源不变；零仓单不误报「未更新」告警保留 -->
 <!-- n108c: 快照告警修复（2026-12-01 收盘后巡检）——①仓单快照实测更新：F9序列11-19起零星注册(2~20张/日)、11-30月末注销归零，硬编码快照日期/备注同步为真实状态；②零仓单(total=0)不再误报「N天未更新」告警（有仓单且过期才告警）；③现货停更系11-30定时任务失败，已手动补跑spot18管线推送12-01数据（commit 42a98dcc），页面读spot18.json自动恢复 -->
@@ -2202,7 +2203,7 @@ async function rolloverToNext(){
   try{
     const na=trendAnchor(); const nd=na?na.dir:null;
     if(oldDir&&nd&&oldDir!=='range'&&nd!=='range'&&oldDir!==nd){
-      alert('⚠ 换月完成 '+oldC+'→'+nx+'，但趋势锚方向翻转：旧锚'+(oldDir==='up'?'↑':'↓')+' → 新锚'+(nd==='up'?'↑':'↓')+'。\n大周期方向与旧锚不一致，请人工复核后再沿用旧趋势结论（可能是换月基差/移仓价差导致，也可能是真实转势）。');
+      alert('⚠ 换月完成 '+oldC+'→'+nx+'，但趋势锚方向翻转：旧锚'+(oldDir==='up'?'↑':'↓')+' → 新锚'+(nd==='up'?'↑':'↓')+'。\n日线结构方向与旧锚不一致，请人工复核后再沿用旧趋势结论（可能是换月基差/移仓价差导致，也可能是真实转势）。');
     } else if(oldDir&&oldDir!=='range'){
       console.log('[n51b] 换月完成 '+oldC+'→'+nx+'，趋势锚方向一致（'+(oldDir==='up'?'↑':'↓')+'），延续不重置');
     }
@@ -3529,8 +3530,12 @@ function biasSummary(A,BP){
 }
 
 /* ---- 机会评级 A/B/C/D ---- */
-/* n47: 大周期趋势锚——HH/HL 结构（近3日低点抬升+高点抬升=↑，同降=↓，否则→）+ 5日均线斜率复核。
+/* n47: 日线结构锚——HH/HL 结构（近3日低点抬升+高点抬升=↑，同降=↓，否则→）+ 5日均线斜率复核。
    口径：基于日线收盘序列，开盘后全天锁定（不随盘中翻动），为日内四票提供"压舱锚" */
+/* n112: 滞后确认——原口径单根新收盘K破单调即改判中性（12-04开盘：12-03低点3125>12-02的3102当日翻牌），
+   「大周期」一日一翻名不副实。改为d0/d1双窗口：d0=最新3根已收盘、d1=前移一根；
+   d0失单调但d1仍单调→软锚黄牌维持d1方向（soft=true），d0/d1均失单调→才降级中性；
+   重新锚定方向仍需完整单调结构。纯bars计算无持久化，判定全天不变 */
 function trendAnchor(){
   const bars=S.bars&&S.bars.d?S.bars.d:[];
   if(bars.length<8) return null;
@@ -3543,19 +3548,33 @@ function trendAnchor(){
   const ma=n=>cl.slice(-n).reduce((s,x)=>s+x,0)/n;
   const ma5now=ma(5), ma5prev=(cl.slice(-8,-3).reduce((s,x)=>s+x,0))/5;
   const maSlope=ma5now-ma5prev;
-  /* HH/HL 结构：与cl同口径的最近3根已收盘日线（inComp时排除今日，否则含最后3根） */
-  const segL=inComp?bars.slice(-4,-1):bars.slice(-3);
-  const lows=segL.map(b=>b.l), highs=segL.map(b=>b.h);
-  const hl=lows[0]<lows[1]&&lows[1]<lows[2];
-  const hh=highs[0]<highs[1]&&highs[1]<highs[2];
-  const ll=lows[0]>lows[1]&&lows[1]>lows[2];
-  const lh=highs[0]>highs[1]&&highs[1]>highs[2];
-  let dir,why=[];
-  if(hl&&hh&&maSlope>0){ dir='up'; why.push('近3日低点抬升('+lows.map(x=>x.toFixed(0)).join('→')+')+高点抬升('+highs.map(x=>x.toFixed(0)).join('→')+')+5日均线向上'); }
-  else if(ll&&lh&&maSlope<0){ dir='down'; why.push('近3日低点下移('+lows.map(x=>x.toFixed(0)).join('→')+')+高点下移('+highs.map(x=>x.toFixed(0)).join('→')+')+5日均线向下'); }
-  else if((hl&&hh)||(ll&&lh)){ dir=(hl&&hh)?'up':'down'; why.push('近3日高低点结构'+(hl&&hh?'抬升但均线未确认':'下移但均线未确认')+'，半强度锚定'); }
-  else { dir='range'; why.push('近3日高低点未形成单调结构('+lows.map(x=>x.toFixed(0)).join(',')+'/'+highs.map(x=>x.toFixed(0)).join(',')+')，区间震荡'); }
-  return {dir,maSlope,why,lows,highs};
+  /* n112 结构单调性判别（纯高低点，不含均线）：seg=连续3根已收盘bar */
+  const structDir=seg=>{
+    const lo=seg.map(b=>b.l), hi=seg.map(b=>b.h);
+    if(lo[0]<lo[1]&&lo[1]<lo[2]&&hi[0]<hi[1]&&hi[1]<hi[2]) return 'up';
+    if(lo[0]>lo[1]&&lo[1]>lo[2]&&hi[0]>hi[1]&&hi[1]>hi[2]) return 'down';
+    return 'range';
+  };
+  /* n112 双窗口：seg0=当日判定窗（最近3根已收盘），seg1=滞后确认窗（前移一根）；inComp时排除今日未完成bar */
+  const seg0=inComp?bars.slice(-4,-1):bars.slice(-3);
+  const seg1=inComp?bars.slice(-5,-2):bars.slice(-4,-1);
+  const d0=structDir(seg0), d1=structDir(seg1);
+  const lows=seg0.map(b=>b.l), highs=seg0.map(b=>b.h);
+  let dir,why=[],soft=false;
+  if(d0!=='range'){
+    dir=d0;
+    if(d0==='up'&&maSlope>0){ why.push('近3日低点抬升('+lows.map(x=>x.toFixed(0)).join('→')+')+高点抬升('+highs.map(x=>x.toFixed(0)).join('→')+')+5日均线向上'); }
+    else if(d0==='down'&&maSlope<0){ why.push('近3日低点下移('+lows.map(x=>x.toFixed(0)).join('→')+')+高点下移('+highs.map(x=>x.toFixed(0)).join('→')+')+5日均线向下'); }
+    else { why.push('近3日高低点结构'+(d0==='up'?'抬升':'下移')+'但均线未确认，半强度锚定'); }
+  } else if(d1!=='range'){
+    /* n112 单日松动黄牌：今日窗口失单调，但前一窗口仍单调→软锚维持原方向，连续两日松动才降级 */
+    soft=true; dir=d1;
+    why.push('今日窗口结构松动(低点'+lows.map(x=>x.toFixed(0)).join(',')+'/高点'+highs.map(x=>x.toFixed(0)).join(',')+'，单调性被最新收盘K打破)，黄牌维持'+(d1==='up'?'上行':'下行')+'方向；次日窗口再松动→才降级区间震荡');
+  } else {
+    dir='range';
+    why.push('今日与前一日窗口均未形成单调结构(今日低点'+lows.map(x=>x.toFixed(0)).join(',')+'/高点'+highs.map(x=>x.toFixed(0)).join(',')+')，连续松动→区间震荡');
+  }
+  return {dir,maSlope,why,lows,highs,soft};
 }
 
 /* ---- 机会评级 A/B/C/D ---- */
@@ -4681,7 +4700,7 @@ function renderStrategyInner(){
   /* n47: 大周期趋势锚（开盘锁定，盘中不翻）+ 与日内方向的一致性判定 */
   const TA=trendAnchor();
   const taDir=TA?TA.dir:null;
-  const taTxt=taDir==='up'?'↑ 上行趋势':(taDir==='down'?'↓ 下行趋势':(taDir==='range'?'→ 区间震荡':'--'));
+  const taTxt=(taDir==='up'?'↑ 上行趋势':(taDir==='down'?'↓ 下行趋势':(taDir==='range'?'→ 区间震荡':'--')))+(TA&&TA.soft?' ⚠松动':'');
   const taCls=taDir==='up'?C.up:(taDir==='down'?C.dn:'var(--warn)');
   const biasDir=BIAS.side.indexOf('偏多')>=0?1:(BIAS.side.indexOf('偏空')>=0?-1:0);
   const anchorAlign = !TA||!biasDir?'':((taDir==='up'&&biasDir>0)||(taDir==='down'&&biasDir<0))?'align':((taDir==='up'&&biasDir<0)||(taDir==='down'&&biasDir>0))?'oppose':'';
@@ -4694,7 +4713,7 @@ function renderStrategyInner(){
     const momo=c3!=null&&isFinite(c3)&&Math.abs(c3)>=1.5;
     if(!TA||taDir==='range'){
       angle='横·区间思路'; ac='var(--warn)';
-      advice='大周期锚无方向（'+(TA?TA.dir:'数据不足')+'）→ 不用趋势跟进打法，按区间上下沿高抛低吸+严格止损，或观望';
+      advice='日线结构锚无方向（'+(TA?TA.dir:'数据不足')+'）→ 不用趋势跟进打法，按区间上下沿高抛低吸+严格止损，或观望';
     }else if(biasDir!==0&&((taDir==='up'&&biasDir>0)||(taDir==='down'&&biasDir<0))){
       if(fit){ angle=(taDir==='up'?'顺↗':'顺↘')+'·积极'; ac='var(--ok)'; advice='锚与日内同向且前日动能达标（'+(pc>0?'+':'')+pc.toFixed(2)+'%）→ 全天最有利组合，可按日内顺势口径正常纪律执行'; }
       else if(momo){ angle=(taDir==='up'?'顺↗':'顺↘')+'·轻仓'; ac='var(--ok)'; advice='同向但单日动能弱（3日累计'+c3.toFixed(2)+'%撑着）→ 轻仓试单或等3日方向确认'; }
@@ -4704,7 +4723,7 @@ function renderStrategyInner(){
       advice='日内'+(biasDir>0?'偏多':'偏空')+'与锚'+(taDir==='up'?'↑':'↓')+'相反 → 更可能是回调/反弹而非转势：降仓、严格短线止损、勿扛单，若放量收复锚向则日内方向失效';
     }else{
       angle=(taDir==='up'?'锚↗等日内':'锚↘等日内'); ac='var(--warn)';
-      advice='大周期锚明确'+(taDir==='up'?'↑':'↓')+'但日内方向中性（多'+(BP?BIAS.long:0)+'/空'+(BP?BIAS.short:0)+'对冲）→ 等日内方向票出来再动，可预先按锚向备好预案';
+      advice='日线结构锚明确'+(taDir==='up'?'↑':'↓')+'但日内方向中性（多'+(BP?BIAS.long:0)+'/空'+(BP?BIAS.short:0)+'对冲）→ 等日内方向票出来再动，可预先按锚向备好预案';
     }
     /* n60: 实时破位覆盖——顺·积极/轻仓但现价已逆势破昨低/昨高时，当场降级警示（资格与现实冲突，先观望） */
     if(BP&&BP.rtBreak&&angle.indexOf('顺')===0){
@@ -4715,12 +4734,12 @@ function renderStrategyInner(){
   })();
   let alignHtml='';
   if(anchorAlign==='align'){
-    alignHtml=`<tr><td colspan="2" style="background:rgba(76,175,80,.10);border:1px solid var(--ok);border-radius:6px;padding:6px 10px"><b style="color:var(--ok)">✅ 顺势日</b>　<span style="color:var(--txt)">大周期${taTxt} 与 今日${BIAS.side} 同向——趋势中的信号，历史上同向日胜率显著更高，可按正常纪律执行。</span></td></tr>`;
+    alignHtml=`<tr><td colspan="2" style="background:rgba(76,175,80,.10);border:1px solid var(--ok);border-radius:6px;padding:6px 10px"><b style="color:var(--ok)">✅ 顺势日</b>　<span style="color:var(--txt)">日线结构${taTxt} 与 今日${BIAS.side} 同向——趋势中的信号，历史上同向日胜率显著更高，可按正常纪律执行。</span></td></tr>`;
   }else if(anchorAlign==='oppose'){
-    alignHtml=`<tr><td colspan="2" style="background:rgba(240,180,41,.12);border:1px solid var(--warn);border-radius:6px;padding:6px 10px"><b style="color:var(--warn)">⚠️ 逆势日</b>　<span style="color:var(--txt)">今日${BIAS.side}与 大周期${taTxt} 相反——更可能是趋势中的回调/反弹而非转势（参照 10-27：大周期↑+当日偏空，次日即放量收复）。建议降仓或观望，若做则严格短线止损，勿把回调单扛成趋势单。</span></td></tr>`;
+    alignHtml=`<tr><td colspan="2" style="background:rgba(240,180,41,.12);border:1px solid var(--warn);border-radius:6px;padding:6px 10px"><b style="color:var(--warn)">⚠️ 逆势日</b>　<span style="color:var(--txt)">今日${BIAS.side}与 日线结构${taTxt} 相反——更可能是趋势中的回调/反弹而非转势（参照 10-27：日线结构↑+当日偏空，次日即放量收复）。建议降仓或观望，若做则严格短线止损，勿把回调单扛成趋势单。</span></td></tr>`;
   }
   if(TA){
-    FG.anchor.push(`<tr><td><b>🧭 大周期锚</b></td><td><b style="color:${taCls};font-size:13px">${taTxt}</b>　<span style="color:var(--faint);font-size:11px">${esc(TA.why[0])}；MA5斜率 ${TA.maSlope>0?'+':''}${TA.maSlope.toFixed(1)}。开盘锁定，盘中不翻——为下方日内票提供趋势语境。</span></td></tr>`);
+    FG.anchor.push(`<tr><td><b>🧭 日线结构锚</b></td><td><b style="color:${taCls};font-size:13px">${taTxt}</b>${TA.soft?'　<span style="color:var(--warn);font-size:11px">〔n112 滞后确认：单日松动黄牌，连续两日才降级〕</span>':''}　<span style="color:var(--faint);font-size:11px">${esc(TA.why[0])}；MA5斜率 ${TA.maSlope>0?'+':''}${TA.maSlope.toFixed(1)}。开盘锁定，盘中不翻——为下方日内票提供趋势语境。</span></td></tr>`);
   }
   /* n25 方向总纲：四票汇总（趋势/量仓/供需各1票，动量过滤2票），净差取号→偏多/偏空/中性震荡（n94 三档+盘中锁定） */
   const bCls=BIAS.side.indexOf('偏多')>=0?C.up:(BIAS.side.indexOf('偏空')>=0?C.dn:'var(--dim)');
@@ -4800,7 +4819,7 @@ function renderStrategyInner(){
     /* n47: 横幅加大周期锚前置标签——先给趋势语境再看日内方向 */
     const _ta=trendAnchor();
     if(_ta){
-      const _t=_ta.dir==='up'?'🧭 大周期↑':(_ta.dir==='down'?'🧭 大周期↓':'🧭 大周期→');
+      const _t=(_ta.dir==='up'?'🧭 结构↑':(_ta.dir==='down'?'🧭 结构↓':'🧭 结构→'))+(_ta.soft?'⚠':'');
       const _c=_ta.dir==='up'?C.up:(_ta.dir==='down'?C.dn:'var(--warn)');
       $('biasSide').innerHTML=`<span style="color:${_c};font-size:13px">${_t}</span> 　今日`+BIAS.side+_chopTag27;
     }
@@ -4913,7 +4932,7 @@ function renderStrategyInner(){
    (dataStale?`<div style="margin:0 0 6px;padding:8px 10px;border-radius:8px;background:rgba(230,72,61,.15);border:1px solid #e6483d;color:#ff8a80;font-size:12px;line-height:1.6"><b>⛔ 本卡指标基于截至 ${dLastD} 的日线计算，今日（${todayStr}，交易日）日线尚未更新</b>——设备数据源可能被拦截。请先按顶部看门狗提示修复数据，在此之前请勿按本卡价位操作。</div>`:'')+
    `<div class="recaph" style="border-left-color:var(--purple)">🤖 AI 策略输出（评级+价位+一票否决自动生成，非交易指令）</div>`+
    `<div class="lvlwrap"><table class="lvl"><tr><th style="width:130px">项目</th><th>内容</th></tr>${rows.join('')}</table></div>`+
-   fsec('anchor','🧭 大周期锚与顺逆势一致性',FG.anchor)+
+   fsec('anchor','🧭 日线结构锚与顺逆势一致性',FG.anchor)+
    fsec('koujue','📋 决策口诀速查（锚×票箱×日内）',FG.koujue)+
    fsec('prov','⚡ 暂定总纲 · 口径差 · 翻面预告',FG.prov)+
    fsec('shunshi','📈 日内顺势口径（回测S1）',FG.shunshi)+
