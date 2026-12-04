@@ -32,6 +32,7 @@
 <!-- n24: 策略卡审查修复：①删空头侧开盘降级（回测大阴+不低开=最优分支+6.23，原逻辑反向误伤）②新增过冲态（价格越过跟进区→"已突破跟进区·不追单"，替代误导性"等待触发"）③盈亏比硬警告条三分流（顺势接管撤红条/等待态黄色衔接/非顺势保留），存档镜像同步五态口径 -->
 <!-- n25: 方向总纲：策略卡顶部新增"今日偏多/偏空/中性"汇总信号——biasSummary透明票箱（多周期共振1票+威科夫量仓1票+现货供需1票+动量方向过滤2票），净差取号偏多/偏空、0中性（n94 简化，原±1略偏档并入）；n94: 盘中滞回锁定（当日首次定调即锁，LS biasLock），消除盘中略偏空↔略偏多来回跳；n94b: 放宽为反向净差≥1且持续≥15分钟才翻面（防僵化+去抖）；不新增计算指标只做加总；存档镜像qual带【今日X】前缀；n94c: 量仓票三修（A横盘区间位置闸门防缓跌误读吸筹/B行为窗口仅今日bar/C对冲15分钟解锁）；n95: 开盘一小时暂定总纲——今日前15根5m bar三条件（净漂移≥±1.0×ATR5+累计仓差≥0.5%OI+贴沿≥70%/≤30%）凑齐→「暂定X·量仓先行·待确认」，仅正式定调前的中性段显示、不参与锁定、增仓组合才给方向（§178建议1）；n96: OI链路兜底——新浪分钟OI被拦设备上EM tick持仓5m槽回填当日bar（S.oiSlots）+oiHist（LS按合约分键留10日）跨日基准，n95 oiBase与deriveLive昨收持仓双链三级兜底，暂定票透出持仓口径标注 -->
 <!-- n111: 关键价位破位翻转——keyLevels 把跌破的前波段低点并入压力(反抽位)、收复的前波段高点并入支撑(回抽位)：修复「破位后旧支撑从面板消失」（12-03 上午反弹高点3168=11-30破位低点，面板却无此位）；三处调用(实时面板/复盘levelTest/收盘更新)与空头止损位、压力带滞涨检测同步受益，不动打分与一票否决 -->
+<!-- n113: 周线背景层（2026-12-04）——用户问「大周期管多久」引出：锚实际只管次日波段（1-3天），缺周级参照。新增 weeklyBg()：日线按自然周聚合为周K，统计已完成周连续收跌/收涨周数（≥2周→下行/上行第N周，1周→周线转跌/转涨，否则周线横盘）+本周动态（较上周收涨跌%，进行中/已收盘标注）；仅在锚卡下追加一行📅周线背景淡色提示，纯背景参考不参与否决/评分/信号，与n112锚互不影响 -->
 <!-- n112: 日线结构锚滞后确认（2026-12-04 午间）——原3日滑动窗单根新收盘K破单调即改判（12-04开盘12-03低点3125>12-02低点3102→当日↓直接翻→），「大周期」一日一翻名不副实；改为d0/d1双窗口滞后确认：当日窗失单调但前窗仍单调→软锚黄牌维持原方向（soft标记+⚠松动），连续两日窗均失单调→才降级中性；用户可见标签「大周期锚」全量改「日线结构锚」（多周期校验里的"大小周期"措辞不动）；纯bars双窗口计算无持久化状态，开盘锁定全天不变 -->
 <!-- n110: 云端自动备份——_BK_KEYS 全部 localStorage 数据自动静默备份到用户自己的 GitHub secret Gist：新增「☁️ 云端自动备份」设置卡（PAT 只存本机 LS ghBkToken，首次推送自动建 gist、之后 PATCH 同一 gist），触发=载入5s当日未推静默推一次+核心键LS.set后45s防抖推送（LS._hook）+切后台冲刷；恢复=拉gist→confirm→逐键写回→刷新；n91每日导出提醒改为仅在未配置云端时弹出 -->
 <!-- n109: 快照全自动接管（2026-12-01 用户要求「手动操作都改自动、数据每日更新」）——①现货价自动填入：移除「手动值永久尊重」，每日自动价始终覆盖打分卡录入框；②仓单快照自动化：新增 wrsnap.json 数据管线（wr_daily_fetch.js 每日17:30随现货任务推送 TDX F9 仓单日报，note自带近5日序列），页面 fetchWrsnapAuto 优先加载、失败回退硬编码；③排名自动源不变；零仓单不误报「未更新」告警保留 -->
@@ -3577,6 +3578,33 @@ function trendAnchor(){
   return {dir,maSlope,why,lows,highs,soft};
 }
 
+/* n113: 周线背景层——把日线按自然周聚合为周K（周一为周首），统计连续收跌/收涨周数（含进行中周，已标注），
+   加本周动态。纯提示层：不参与否决/评分/信号，只在锚卡下追加一行背景参考 */
+function weeklyBg(){
+  const bars=S.bars&&S.bars.d?S.bars.d:[];
+  if(bars.length<10) return null;
+  const wks=[]; let cur=null;
+  for(const b of bars){
+    const dt=new Date(b.t);
+    const monday=dt.getTime()-((dt.getDay()+6)%7)*864e5;   /* 周一0点，仅作分组键 */
+    if(!cur||cur.monday!==monday){ if(cur)wks.push(cur); cur={monday,o:b.o,h:b.h,l:b.l,c:b.c}; }
+    else{ cur.h=Math.max(cur.h,b.h); cur.l=Math.min(cur.l,b.l); cur.c=b.c; }
+  }
+  if(cur)wks.push(cur);
+  if(wks.length<3) return null;
+  /* 最后一根日线为今日→末周进行中（口径标注用）；连跌/连涨计数含进行中周，随周内走势实时刷新 */
+  const forming=bjStr(new Date(bars[bars.length-1].t))===bjStr(bj());
+  let dn=0,up=0;
+  for(let i=wks.length-1;i>0;i--){
+    if(wks[i].c<wks[i-1].c){ if(up)break; dn++; }
+    else if(wks[i].c>wks[i-1].c){ if(dn)break; up++; }
+    else break;
+  }
+  const tag=dn>=2?'下行第'+dn+'周':(up>=2?'上行第'+up+'周':(dn===1?'周线转跌':(up===1?'周线转涨':'周线横盘')));
+  const pct=(wks[wks.length-1].c/wks[wks.length-2].c-1)*100;
+  return {txt:'周线级背景：'+tag+'，本周'+(pct>=0?'+':'')+pct.toFixed(1)+'%'+(forming?'（进行中）':'（已收盘）')};
+}
+
 /* ---- 机会评级 A/B/C/D ---- */
 function gradeABCD(A){
   const g={ grade:'C', why:[] };
@@ -4740,6 +4768,9 @@ function renderStrategyInner(){
   }
   if(TA){
     FG.anchor.push(`<tr><td><b>🧭 日线结构锚</b></td><td><b style="color:${taCls};font-size:13px">${taTxt}</b>${TA.soft?'　<span style="color:var(--warn);font-size:11px">〔n112 滞后确认：单日松动黄牌，连续两日才降级〕</span>':''}　<span style="color:var(--faint);font-size:11px">${esc(TA.why[0])}；MA5斜率 ${TA.maSlope>0?'+':''}${TA.maSlope.toFixed(1)}。开盘锁定，盘中不翻——为下方日内票提供趋势语境。</span></td></tr>`);
+    /* n113: 周线背景层——纯提示，不参与否决/评分 */
+    const _wb=weeklyBg();
+    if(_wb) FG.anchor.push(`<tr><td><b>📅 周线背景</b></td><td><span style="color:var(--faint);font-size:11px">${esc(_wb.txt)}——仅背景参考，不参与否决/评分/信号。</span></td></tr>`);
   }
   /* n25 方向总纲：四票汇总（趋势/量仓/供需各1票，动量过滤2票），净差取号→偏多/偏空/中性震荡（n94 三档+盘中锁定） */
   const bCls=BIAS.side.indexOf('偏多')>=0?C.up:(BIAS.side.indexOf('偏空')>=0?C.dn:'var(--dim)');
