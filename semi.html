@@ -1711,6 +1711,9 @@ const LS = {
 };
 
 /* ---------------- 状态 ---------------- */
+/* n122b: 一次性数据自愈——n122 初版 spotChange 在 biasSel change 等非数据路径也会把 spotDate 刷成今日，
+   12-07 实测 12-02 旧值 3.88 被误标 date=12-07（假新鲜投偏多票）；date 语义修复前写入的 LS spotDate 均不可信，清空一次让其走弃权待重录/自动链 */
+if(LS.get('spotDate')&&LS.get('n122b')!=='1'){ LS.set('spotDate',''); LS.set('n122b','1'); }
 const S = {
   contract: LS.get('contract','JD2701'),   /* n88: 默认值随当前主力更新（仅新设备生效，老设备走 localStorage + n48过期兜底 + n88自动跟随） */
   tf:'m5',
@@ -3469,11 +3472,11 @@ function biasSummary(A,BP){
   else if(beh) out.votes.push(['量仓行为',beh+'：方向性不明确，弃权']);
   const fu=(A.fu&&A.fu.verdict)||'';
   /* n122: 现货票时效门——数据日早于最新日线交易日（或未知）时弃权：过期蛋价不参与今日方向投票（12-07实测：12-02数据投出"偏多但矛盾不突出"误导）；现货数据日≥最新bar日即视为新鲜（周五数据周末/周一盘前仍新鲜） */
-  const _spTD=S.bars.d.length?String(S.bars.d[S.bars.d.length-1].d).slice(0,10):bjStr(bj());
+  const _spTD=S.bars.d.length?bjStr(new Date(S.bars.d[S.bars.d.length-1].t)):bjStr(bj());   /* n122b: bar无.d字段（结构{t,o,h,l,c,v,oi,s}），原取.d恒undefined→"undefined"字符串比较恒真→永判过期；改由最新bar时间t(ms)格式化 */
   const _spStale=!S.spot.date||S.spot.date<_spTD;
   if(/利多|偏多/.test(fu)&&!_spStale){ out.long++; out.votes.push(['现货供需',fu+'（现货18区口径）']); }
   else if(/利空|偏空/.test(fu)&&!_spStale){ out.short++; out.votes.push(['现货供需',fu+'（现货18区口径）']); }
-  else if(/利多|偏空/.test(fu)&&_spStale){ out.votes.push(['现货供需','现货数据日'+(S.spot.date||'未知')+'早于最新交易日'+_spTD+'（过期），弃权待今日现货更新']); }
+  else if(/利多|偏多|利空|偏空/.test(fu)&&_spStale){ out.votes.push(['现货供需','现货数据日'+(S.spot.date||'未知')+'早于最新交易日'+_spTD+'（过期），弃权待今日现货更新']); }   /* n122b: 原正则漏"偏多"，"偏多但矛盾不突出"类verdict过期时落不到本分支 */
   else if(fu) out.votes.push(['现货供需',fu+'：方向性不明确，弃权（n80：弃权也入票箱，不再静默缺席）']);
   if(BP&&BP.on){
     const w=BP.momSrc?1:2;   /* n34: 3日累计通道扩样假设，×1权重；回测验证的单日通道保持×2 */
@@ -4380,7 +4383,7 @@ function renderPanels(){
   const st=parseFloat(S.spot.today);
   if(st>0){
     const basis=st*1000-L.price, bp=basis/L.price*100;
-    $('basisbox').innerHTML=`现货 <b class="num">${st.toFixed(2)}</b> 元/斤 → 折盘 <b class="num">${(st*1000).toFixed(0)}</b> 元/500kg；基差 = 现货−期货 = <b class="num" style="color:${basis>=0?'var(--ok)':'var(--warn)'}">${basis.toFixed(0)}</b>（${bp.toFixed(1)}%${basis>=0?'，期货贴水':'，期货升水'}）${A.spotChgPct!=null?`；现货日环比 <b class="num" style="color:${A.spotChgPct>=0?'var(--up)':'var(--dn)'}">${A.spotChgPct>0?'+':''}${A.spotChgPct.toFixed(2)}%</b>`:''}。<br>基差分（自动）：&nbsp;<b class="num" style="color:var(--purple)">+${A.basisScore!=null?A.basisScore:'--'} / 25 项内</b>（贴水≥25%→8分；≥10%→6分；>0→4分；其余→2分）${A.scoreSpot!=null?`，③现货基本面当前 <b class="num">${A.scoreSpot}/25</b>`:''}${(!S.spot.date||S.spot.date<String(S.bars.d[S.bars.d.length-1].d).slice(0,10))?`<br><b style="color:var(--warn)">⚠ 现货数据日 ${S.spot.date||'未知'}（过期）——基差/环比为估值慢变量，非今日方向，方向总纲现货票已自动弃权（n122）</b>`:''}。方向修正（bias）仍为人工项，其余全部自动计算。`;
+    $('basisbox').innerHTML=`现货 <b class="num">${st.toFixed(2)}</b> 元/斤 → 折盘 <b class="num">${(st*1000).toFixed(0)}</b> 元/500kg；基差 = 现货−期货 = <b class="num" style="color:${basis>=0?'var(--ok)':'var(--warn)'}">${basis.toFixed(0)}</b>（${bp.toFixed(1)}%${basis>=0?'，期货贴水':'，期货升水'}）${A.spotChgPct!=null?`；现货日环比 <b class="num" style="color:${A.spotChgPct>=0?'var(--up)':'var(--dn)'}">${A.spotChgPct>0?'+':''}${A.spotChgPct.toFixed(2)}%</b>`:''}。<br>基差分（自动）：&nbsp;<b class="num" style="color:var(--purple)">+${A.basisScore!=null?A.basisScore:'--'} / 25 项内</b>（贴水≥25%→8分；≥10%→6分；>0→4分；其余→2分）${A.scoreSpot!=null?`，③现货基本面当前 <b class="num">${A.scoreSpot}/25</b>`:''}${(!S.spot.date||S.spot.date<bjStr(new Date(S.bars.d[S.bars.d.length-1].t)))?`<br><b style="color:var(--warn)">⚠ 现货数据日 ${S.spot.date||'未知'}（过期）——基差/环比为估值慢变量，非今日方向，方向总纲现货票已自动弃权（n122）</b>`:''}。方向修正（bias）仍为人工项，其余全部自动计算。`;
   }
   /* 风险提示 */
   $('risktag').textContent=A.veto.length?'⛔ 一票否决':'正常';
@@ -5681,13 +5684,14 @@ function bindUI(){
   });
   const spotChange=()=>{
     S.spot.today=$('spotToday').value; S.spot.yest=$('spotYest').value;
-    S.spot.date=bjStr(bj()); LS.set('spotDate',S.spot.date);   /* n122: 数据日跟踪——手动录入/自动链刷新=今日（自动链仅今日数据才填，见F9守卫） */
+    /* n122b: date写入移出spotChange——本函数被 biasSel change 等非数据路径共用，原写法把旧现货价的date误刷成今日（12-07实测12-02旧值被标今日）；改由各数据进入路径如实记录 */
     LS.set('spotToday',S.spot.today); LS.set('spotYest',S.spot.yest);
     analyze(); if(S.mode==='close') S.recap=buildRecap();
     renderPanels(); renderHeader();
   };
-  $('spotToday').addEventListener('input',spotChange);
-  $('spotYest').addEventListener('input',spotChange);
+  const spotInput=()=>{ spotChange(); S.spot.date=bjStr(bj()); LS.set('spotDate',S.spot.date); };   /* n122b: 手动录入=用户声明今日价，数据日记今日；biasSel change 不再误刷 */
+  $('spotToday').addEventListener('input',spotInput);
+  $('spotYest').addEventListener('input',spotInput);
   $('biasSel').addEventListener('change',e=>{ S.spot.bias=+e.target.value; LS.set('bias',S.spot.bias); spotChange(); });
   /* n55 基差助手：通达信F9现货均价每日快照（硬编码，由助手每日收盘后更新）
      口径修正（11-05）：F9基差=现货价×1000−主力合约结算价，故现货=F9隐含值=(结算+基差)/2000
@@ -6106,7 +6110,7 @@ function bindUI(){
     if(pv!=null&&yest!==pv){ $('spotYest').value=pv; touched=true; }   /* n109: 昨日价同步始终覆盖（含旧手动值），保持环比口径一致 */
     if(touched){
       LS.set('f9Fill',{d:F9.date,v:v,p:pv||''});
-      spotChange();
+      spotChange(); S.spot.date=F9.date; LS.set('spotDate',F9.date);   /* n122b: 守卫已保证F9.date==今日，date如实记F9.date */
       if(tip) tip.textContent='✔ 已自动填入今日/昨日现货价 '+v+' / '+(pv||'-')+'（口径：'+(F9.src||'F9现货18区均价')+'，数据日 '+F9.date+'）并重算；每日随自动源自动刷新';
     }
   }
