@@ -1883,7 +1883,7 @@ async function fetchEMTick(){
     const j=emQt(await r.json());
     if((S.gen||0)!==_g) return;   /* n89: 在途请求已跨代际（用户已切合约），旧合约tick丢弃 */
     if(j&&j.p>0){
-      S.emTick={price:+j.p, oi:+(j.ccl||0), vol:+(j.vol||0), t:(+j.utime||0)*1000, js:+(j.jysj||0)};
+      S.emTick={price:+j.p, oi:+(j.ccl||0), vol:+(j.vol||0), t:(+j.utime||0)*1000, js:+(j.jysj||0), zjsj:+(j.zjsj||0)};   /* n121: zjsj=官方昨日结算价（实测 jd2702 快照 zjsj=2855/zdf=-2.38 与 -68/2855 吻合），供 deriveLive/R.prevSettle 真昨结注入——EM备源日 bar 无 s 字段的兜底补洞 */
       /* n96: tick持仓5m桶累积（S.oiSlots内存）——新浪分钟OI被拦设备上n95/deriveLive的每bar持仓缺口兜底第一级。
          桶末=Math.floor(t/300000)*300000+300000，对齐新浪5m bar桶末时刻；lastFlush 60s限频写 LS oiHist（按合约分键留10日）。
          收盘后EM静态快照utime=15:00，夜间打开页面也能flush当日末值补oiHist（恰好覆盖收盘页面未开的缺口）。 */
@@ -2578,7 +2578,10 @@ function deriveLive(){
      无s退昨收prevBar.c（近似口径，chip加≈标注如实呈现）；prevBar为空（上市首日）退今日结算；
      原 dayBar.s||o 以今日开盘冒充昨结属错值，弃 */
   let prevSettle, prevSettleFb=false;
-  if(prevBar&&prevBar.s>0) prevSettle=prevBar.s;
+  /* n121: 真昨结第一优先=东财快照 zjsj（守卫快照日===day：盘中/收盘后当日快照日=今日、次日盘前 live.date=昨日=快照日，两种场景 zjsj 语义均=「相对 day 的昨结」；周末/节假日快照日≠day 不注入，防跨日残留错位一天）——EM备源接管日 emKline/normalizeRaw 产的 bar 无 s，原链恒退昨收≈；新浪主链日K自带 s（实测 jd2702 12-04 s=2855=快照 zjsj），本注入只补 EM 备源日缺口 */
+  const _zs121=(S.emTick&&S.emTick.zjsj>0&&S.emTick.t&&bjStr(new Date(S.emTick.t))===day)?S.emTick.zjsj:null;
+  if(_zs121) prevSettle=_zs121;
+  else if(prevBar&&prevBar.s>0) prevSettle=prevBar.s;
   else if(prevBar&&prevBar.c>0){ prevSettle=prevBar.c; prevSettleFb=true; }
   else if(dayBar&&dayBar.s>0) prevSettle=dayBar.s;
   else prevSettle=null;
@@ -3749,7 +3752,7 @@ function buildRecap(){
   R.h=Math.max(...ses.map(b=>b.h)); R.l=Math.min(...ses.map(b=>b.l));
   R.vol=ses.reduce((s,b)=>s+b.v,0); R.oiEnd=ses[ses.length-1].oi;
   R.oiDelta=prev? R.oiEnd-prev.oi : null;
-  R.prevSettle=prev?prev.s:null; R.settle=dBar?dBar.s:null;
+  R.prevSettle=(prev&&prev.s>0)?prev.s:((S.emTick&&S.emTick.zjsj>0&&S.emTick.t&&bjStr(new Date(S.emTick.t))===day)?S.emTick.zjsj:null);   /* n121: EM备源日 prev 无 s 时退快照真昨结（守卫快照日===R.day，语义=「相对当日复盘的昨结」，次日盘前复盘昨日亦成立） */ R.settle=dBar?dBar.s:null;
   R.chg = R.prevSettle? R.c-R.prevSettle : null;
   R.chgPct = R.prevSettle? (R.c-R.prevSettle)/R.prevSettle*100 : null;
   R.rngPct = (R.h-R.l)/(R.prevSettle||R.c)*100;
