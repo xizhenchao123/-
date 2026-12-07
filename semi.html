@@ -3810,7 +3810,7 @@ function buildRecap(){
   /* 资金事件（当日5分钟z≥2） */
   const withZ=ses.map((b,i)=>({b,i,z:volZ2(ses,b,i)}));
   R.events=withZ.filter(x=>x.z>=2).map(x=>({
-    t:fmtT(x.b.t), dir:x.b.c>=x.b.o?'up':'down', v:x.b.v, z:x.z, close:x.b.c,
+    t:x.b.t, /* n121b: 存原始ms——原存 fmtT 字符串，renderRecap ③④ 再 fmtT(字符串) 得 Invalid Date 渲染 "aN:aN"（历史bug，今日复盘③④时间列全坏） */ dir:x.b.c>=x.b.o?'up':'down', v:x.b.v, z:x.z, close:x.b.c,
     dOI: x.i>0? x.b.oi-ses[x.i-1].oi:0
   }));
   /* 信号有效性：放量事件 vs 当日最终收盘 */
