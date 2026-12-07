@@ -3474,7 +3474,7 @@ function biasSummary(A,BP){
   /* n122: 现货票时效门——数据日早于最新日线交易日（或未知）时弃权：过期蛋价不参与今日方向投票（12-07实测：12-02数据投出"偏多但矛盾不突出"误导）；现货数据日≥最新bar日即视为新鲜（周五数据周末/周一盘前仍新鲜） */
   const _spTD=S.bars.d.length?bjStr(new Date(S.bars.d[S.bars.d.length-1].t)):bjStr(bj());   /* n122b: bar无.d字段（结构{t,o,h,l,c,v,oi,s}），原取.d恒undefined→"undefined"字符串比较恒真→永判过期；改由最新bar时间t(ms)格式化 */
   const _spStale=!S.spot.date||S.spot.date<_spTD;
-  if(/利多|偏多/.test(fu)&&!_spStale){ out.long++; out.votes.push(['现货供需',fu+'（现货18区口径）']); }
+  if(/利多|偏多/.test(fu)&&!_spStale){ out.long++; out.votes.push(['现货供需',fu+'（现货18区口径'+((S.A&&S.A.basisPct>20)?'；深贴水'+S.A.basisPct.toFixed(0)+'%为估值口径·慢变量，不代表今日方向':'')+'）']); }   /* n122b: 深贴水口径注并入票箱——原fu.bull文案唯一消费点fuRsn在align非空时不渲染（死路径），用户看不到，改在票箱可见出口注明 */
   else if(/利空|偏空/.test(fu)&&!_spStale){ out.short++; out.votes.push(['现货供需',fu+'（现货18区口径）']); }
   else if(/利多|偏多|利空|偏空/.test(fu)&&_spStale){ out.votes.push(['现货供需','现货数据日'+(S.spot.date||'未知')+'早于最新交易日'+_spTD+'（过期），弃权待今日现货更新']); }   /* n122b: 原正则漏"偏多"，"偏多但矛盾不突出"类verdict过期时落不到本分支 */
   else if(fu) out.votes.push(['现货供需',fu+'：方向性不明确，弃权（n80：弃权也入票箱，不再静默缺席）']);
