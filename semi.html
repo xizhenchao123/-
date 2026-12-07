@@ -1834,7 +1834,26 @@ async function fetchAllKlines(){
     jsonp('InnerFuturesNewService.getDailyKLine',{symbol:sym}).catch(()=>[])
   ]);
   if((S.gen||0)!==_g) return;   /* n89: 请求已跨代际（用户已切合约），旧合约K线整包丢弃 */
-  if(m5.length) S.bars.m5 = toBars(m5, 720);   /* ~16交易日：分时段量能基准需要 */
+  if(m5.length){
+    /* n120: 新浪m5量交叉校验闸门——新浪5m量字段对次主力合约可能静默失真（12-07实测：jd2702新浪今日合计12362 vs 快照48345，比率0.26，单bar v=6荒谬值；价格/持仓正常，日K已验证正常）。
+       校验：新浪今日bar量合计 vs 东财秒级快照累计量 S.emTick.vol（同为当日累计口径）。比率<0.6 且快照量>3000 且今日bar≥3根判失真——弃用新浪m5不写入，改拉东财klt=5接管；提示走琥珀条（watchdog S.volGateOn）+console。
+       防误报：盘前/开盘初快照累计不足、tick非今日、bar数不足一律跳过；校验自身异常按原逻辑写入（保守降级）。 */
+    try{
+      const _m=toBars(m5,720);
+      const _tg=bjStr(bj());
+      let _sv=0,_cnt=0;
+      for(const b of _m){ if(bjStr(new Date(b.t))===_tg){ _sv+=b.v; _cnt++; } }
+      const _ev=S.emTick&&S.emTick.vol>3000&&S.emTick.t&&bjStr(new Date(S.emTick.t))===_tg;
+      if(_ev&&_cnt>=3&&_sv<S.emTick.vol*0.6){
+        console.warn('[n120] 新浪m5量失真闸门触发：新浪今日合计'+_sv+' vs 快照'+S.emTick.vol+'（比率'+(_sv/S.emTick.vol).toFixed(2)+'）→ 弃用新浪m5，东财备源接管');
+        S.volGateOn=true;
+        try{ S.bars.m5=toBars(await emKline(5,800),720); }catch(_e){ /* 备源也失败：保留原bars（可能滞后），watchdog会再救 */ }
+      }else{
+        S.volGateOn=false;
+        S.bars.m5=_m;   /* ~16交易日：分时段量能基准需要 */
+      }
+    }catch(_e2){ S.volGateOn=false; S.bars.m5=toBars(m5,720); }
+  }
   if(h1.length) S.bars.h1 = toBars(h1, 200);
   if(d.length)  S.bars.d  = toBars(d, null);
 }
@@ -2383,6 +2402,8 @@ function watchdog(){
     _wdSwap(_closedDay?'休市中（非交易日）——页面显示为最近交易日收盘数据，属正常，非数据故障':'休市中（开盘前）——页面显示为最近交易日收盘数据，属正常，非数据故障', _cssWd+';background:#3a3f4b;color:#cfd4dc');
   } else if(allDead){
     _wdSwap('⚠⚠ 行情数据全部失效（K线+实时价都拉不到）——当前页面正在使用 2026-10-14 内置种子数据，非今日行情，请勿据此交易！检查网络后刷新', _cssWd+';background:#b3261e;color:#fff');
+  } else if(S.volGateOn&&!stale){
+    _wdSwap('⚠ 新浪5分钟K线量失真（量交叉校验闸门已拦截）——东财备源接管中，图表/研判用东财真实量，新浪恢复后自动切回', _cssWd+';background:#7a5c00;color:#ffe9a8');   /* n120: 量闸门接管提示，与滞后琥珀同色系温和降级 */
   } else if(stale){
     _wdSwap('⚠ 5分钟K线暂时落后于实时价（当前加载 '+esc(S.contract)+'）——东财备线补齐中，补齐后本条自动消失（秒级实时价不受影响）', _cssWd+';background:#7a5c00;color:#ffe9a8');   /* n97: 标注当前加载合约，防「下拉选A、数据是B」串位误读 */
   } else if(_wd){ _wd.remove(); _wd=null; }
