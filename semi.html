@@ -5689,7 +5689,7 @@ function bindUI(){
     analyze(); if(S.mode==='close') S.recap=buildRecap();
     renderPanels(); renderHeader();
   };
-  const spotInput=()=>{ spotChange(); S.spot.date=bjStr(bj()); LS.set('spotDate',S.spot.date); };   /* n122b: 手动录入=用户声明今日价，数据日记今日；biasSel change 不再误刷 */
+  const spotInput=()=>{ S.spot.date=bjStr(bj()); LS.set('spotDate',S.spot.date); spotChange(); };   /* n122b: 手动录入=用户声明今日价，数据日记今日；biasSel change 不再误刷。n122c: date先写再重算——原顺序spotChange内analyze用旧date判时效，单框输入会残留过期文案 */
   $('spotToday').addEventListener('input',spotInput);
   $('spotYest').addEventListener('input',spotInput);
   $('biasSel').addEventListener('change',e=>{ S.spot.bias=+e.target.value; LS.set('bias',S.spot.bias); spotChange(); });
@@ -6110,7 +6110,7 @@ function bindUI(){
     if(pv!=null&&yest!==pv){ $('spotYest').value=pv; touched=true; }   /* n109: 昨日价同步始终覆盖（含旧手动值），保持环比口径一致 */
     if(touched){
       LS.set('f9Fill',{d:F9.date,v:v,p:pv||''});
-      spotChange(); S.spot.date=F9.date; LS.set('spotDate',F9.date);   /* n122b: 守卫已保证F9.date==今日，date如实记F9.date */
+      S.spot.date=F9.date; LS.set('spotDate',F9.date); spotChange();   /* n122b: 守卫已保证F9.date==今日，date如实记F9.date。n122c: 先写date再重算（同spotInput） */
       if(tip) tip.textContent='✔ 已自动填入今日/昨日现货价 '+v+' / '+(pv||'-')+'（口径：'+(F9.src||'F9现货18区均价')+'，数据日 '+F9.date+'）并重算；每日随自动源自动刷新';
     }
   }
@@ -6160,8 +6160,7 @@ function bindUI(){
     const f=AS?AS.val:(F9?F9.spot:BASISSNAP.spot), fDate=AS?AS.date:(F9?F9.date:BASISSNAP.date);
     $('spotToday').value=f.toFixed(2);
     $('spotYest').value=(AS?AS.val:(F9&&F9.prev!=null?F9.prev:BASISSNAP.prev)).toFixed(2);
-    spotChange();
-    S.spot.date=fDate; LS.set('spotDate',fDate);   /* n122: 一键填入可能是非今日历史快照，数据日如实记录 */
+    S.spot.date=fDate; LS.set('spotDate',fDate); spotChange();   /* n122: 一键填入可能是非今日历史快照，数据日如实记录。n122c: 先写date再重算（同spotInput） */
     const tip=$('basisFillTip');
     tip.textContent='已填入 '+fDate+(AS?' 自动源':(F9?' F9自动源':' 快照'))+' 现货价并重算';
     setTimeout(()=>{tip.textContent='';},5000);
