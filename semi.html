@@ -4734,7 +4734,12 @@ function renderStrategyInner(){
   /* n108b: details 展开状态跨重渲染保留——策略卡周期性重建 innerHTML 会收回展开的折叠组，重建前记录 open 组，拼接后按 data-fkey 恢复 */
   const _openF=new Set();
   try{ document.querySelectorAll('details.subfold[data-fkey][open]').forEach(d=>_openF.add(d.getAttribute('data-fkey'))); }catch(e){}
-  const fsec=(k,t,arr)=>arr.length?`<details class="subfold" data-fkey="${k}"${_openF.has(k)?' open':''}><summary>${t}<span class="tag">${arr.length} 项</span></summary><div class="lvlwrap"><table class="lvl">${arr.join('')}</table></div></details>`:'';
+  const fsec=(k,t,arr)=>{ if(!arr.length) return '';
+    /* n117: 锚卡默认展开——仅首次真实渲染时自动展开（此前折叠在子条里，用户以为「大周期没有了」）；
+       首次后仍走 DOM 状态保留（用户手动收起→保持收起；页面重载→恢复默认展开）。纯呈现层，不动数据链路 */
+    const _defOpen=(k==='anchor'&&!window._anchorFoldSeen);
+    if(_defOpen) window._anchorFoldSeen=true;
+    return `<details class="subfold" data-fkey="${k}"${(_openF.has(k)||_defOpen)?' open':''}><summary>${t}<span class="tag">${arr.length} 项</span></summary><div class="lvlwrap"><table class="lvl">${arr.join('')}</table></div></details>`; };
   /* n25 方向总纲：四票汇总（趋势/量仓/供需各1票，动量过滤2票），净差取号→偏多/偏空/中性震荡（n94 三档+盘中锁定） */
   const BIAS=biasSummary(A,BP);
   /* n47: 大周期趋势锚（开盘锁定，盘中不翻）+ 与日内方向的一致性判定 */
