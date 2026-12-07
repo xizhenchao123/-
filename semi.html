@@ -1789,6 +1789,23 @@ function jsonp(service, params, timeoutMs=9000){
   });
 }
 /* 原始条目 → 标准bar（日期串兼容"2025-11-26"与"2026-08-20 10:05:00"两种格式） */
+/* n118: 行为词挂锚——给行为标签附加「现价较昨收±x%」涨跌锚（昨收口径，页面无真实结算价），
+   防日内反弹/回落被读成当日上涨/下跌（12-07 用户实际困惑）。纯文案，不改任何判定与评分 */
+function behAnchor(lastC, kind){
+  try{
+    const _dl=(S.bars&&S.bars.d)||[];
+    if(_dl.length<2||!(lastC>0)) return '';
+    const _n=new Date(Date.now()+(new Date().getTimezoneOffset()+480)*60000);
+    const _td=_n.getFullYear()+'-'+String(_n.getMonth()+1).padStart(2,'0')+'-'+String(_n.getDate()).padStart(2,'0');
+    const _prev=_dl.filter(b=>b.t<Date.parse(_td+'T00:00:00+08:00')).pop();
+    if(!_prev||!(_prev.c>0)) return '';
+    const _pct=(lastC/_prev.c-1)*100;
+    let _hint='';
+    if(kind==='bull'&&_pct<-0.5) _hint='（日内反弹中·整体仍低于昨收，勿当反转）';
+    if(kind==='bear'&&_pct>0.5) _hint='（日内回落中·整体仍高于昨收，勿当反转）';
+    return '现价较昨收'+(_pct>=0?'+':'')+_pct.toFixed(2)+'%'+_hint;
+  }catch(e){ return ''; }
+}
 function toBars(raw, cap){
   const out=[];
   for(const r of raw){
@@ -2822,6 +2839,8 @@ function wyckoff(m5, live, fb){
     else if(dir==='down'&&inOI>0){ behavior='砸盘行为'; behNote='价跌+增仓（区间位置'+Math.round(pos*100)+'%）'; }
     else if(dir==='down'&&inOI<0){ behavior='多头离场'; behNote='价跌+减仓'; }
     else { behavior='横盘整理'; behNote='方向未走出+持仓平稳'; }
+    const _anchA=behAnchor(lastC,(behavior==='拉升行为'||behavior==='吸筹倾向')?'bull':((behavior==='砸盘行为'||behavior==='派发倾向')?'bear':''));
+    if(_anchA) behNote+=(behNote?'｜':'')+_anchA;
   }
   return {supplyDemand,events:events.slice(-8),effortNoResult,effortBar,realDrive,noResN,fbCountNear,oiState,intraOI,oiDeltaPct,behavior,behNote,actBuyV,actSellV,actRatio,activeSide,washFlag,washN,washNote};
 }
@@ -2961,6 +2980,8 @@ function eagleEye(m5, live, A){
   else if(drift>0){ behavior='无明显异动'; behNote='价涨但持仓未增（空头回补性质，无主动吸筹/拉升资金）'; }
   else if(drift<0&&intraOI>0){ behavior='砸盘'; behNote='价跌+持仓增，主动卖压砸盘'; }
   else { behavior='无明显异动'; behNote='价跌但持仓未增（多头离场性质，无主动砸盘资金）'; }
+  { const _anchB=behAnchor(lastC,(behavior==='拉升'||behavior==='吸筹')?'bull':((behavior==='砸盘'||behavior==='派发')?'bear':''));
+    if(_anchB) behNote+=(behNote?'｜':'')+_anchB; }   /* n118: 行为词挂锚（纯文案） */
   let behWarn='';
   if(behavior==='拉升'&&supplyDemand==='供应强') behWarn='（注意：量能呈供应强，上涨缺乏量能配合）';
   if(behavior==='砸盘'&&supplyDemand==='需求强') behWarn='（注意：量能呈需求强，下杀遭遇承接）';
