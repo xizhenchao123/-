@@ -1717,7 +1717,7 @@ const S = {
   bars:{ m5:[], h1:[], d:[] },
   m1:[],               // 1分钟K线（420根≈一个交易日，供微观资金脉冲/诱多诱空识别）
   live:null,           // {price,dayH,dayL,dayOpen,prevSettle,prevOI,oi,oiDelta,dayVol,volRatio,t,srcDate}
-  spot:{ today:LS.get('spotToday',''), yest:LS.get('spotYest',''), bias:LS.get('bias',0) },
+  spot:{ today:LS.get('spotToday',''), yest:LS.get('spotYest',''), bias:LS.get('bias',0), date:LS.get('spotDate','') },   /* n122: date=现货数据日（YYYY-MM-DD），票箱时效门用 */
   /* n14: 频率钳制——localStorage 损坏值（0/负数/字符串）会让 setInterval 被浏览器钳到 4ms，
      等于高频轰炸行情接口（会被封IP），故强制落到合法档位 1000/3000/5000/10000 */
   freq: [1000,3000,5000,10000].includes(+LS.get('freq',1000)) ? +LS.get('freq',1000) : 1000,
@@ -3239,7 +3239,7 @@ function fuFundamental(A){
   } else flat.push('今日现货价未录入，基本面评估降权');
   /* 基差：期货相对现货的锚 */
   if(A.basisPct!=null){
-    if(A.basisPct>20) bull.push('期货深贴水现货'+A.basisPct.toFixed(1)+'%（向下有现货锚）');
+    if(A.basisPct>20) bull.push('期货深贴水现货'+A.basisPct.toFixed(1)+'%（向下有现货锚；估值口径·慢变量，下跌会自动加深贴水，不代表今日方向）');
     else if(A.basisPct<-15) bear.push('期货升水现货'+Math.abs(A.basisPct).toFixed(1)+'%（估值偏高，靠预期支撑）');
     else flat.push('基差处于常态区间（'+A.basisPct.toFixed(1)+'%）');
   }
@@ -3468,8 +3468,12 @@ function biasSummary(A,BP){
   else if(/砸盘|派发/.test(beh)){ out.short++; out.votes.push(['量仓行为',beh+'：资金面偏空（威科夫·日内量仓口径）']); }
   else if(beh) out.votes.push(['量仓行为',beh+'：方向性不明确，弃权']);
   const fu=(A.fu&&A.fu.verdict)||'';
-  if(/利多|偏多/.test(fu)){ out.long++; out.votes.push(['现货供需',fu+'（现货18区口径）']); }
-  else if(/利空|偏空/.test(fu)){ out.short++; out.votes.push(['现货供需',fu+'（现货18区口径）']); }
+  /* n122: 现货票时效门——数据日早于最新日线交易日（或未知）时弃权：过期蛋价不参与今日方向投票（12-07实测：12-02数据投出"偏多但矛盾不突出"误导）；现货数据日≥最新bar日即视为新鲜（周五数据周末/周一盘前仍新鲜） */
+  const _spTD=S.bars.d.length?String(S.bars.d[S.bars.d.length-1].d).slice(0,10):bjStr(bj());
+  const _spStale=!S.spot.date||S.spot.date<_spTD;
+  if(/利多|偏多/.test(fu)&&!_spStale){ out.long++; out.votes.push(['现货供需',fu+'（现货18区口径）']); }
+  else if(/利空|偏空/.test(fu)&&!_spStale){ out.short++; out.votes.push(['现货供需',fu+'（现货18区口径）']); }
+  else if(/利多|偏空/.test(fu)&&_spStale){ out.votes.push(['现货供需','现货数据日'+(S.spot.date||'未知')+'早于最新交易日'+_spTD+'（过期），弃权待今日现货更新']); }
   else if(fu) out.votes.push(['现货供需',fu+'：方向性不明确，弃权（n80：弃权也入票箱，不再静默缺席）']);
   if(BP&&BP.on){
     const w=BP.momSrc?1:2;   /* n34: 3日累计通道扩样假设，×1权重；回测验证的单日通道保持×2 */
@@ -4376,7 +4380,7 @@ function renderPanels(){
   const st=parseFloat(S.spot.today);
   if(st>0){
     const basis=st*1000-L.price, bp=basis/L.price*100;
-    $('basisbox').innerHTML=`现货 <b class="num">${st.toFixed(2)}</b> 元/斤 → 折盘 <b class="num">${(st*1000).toFixed(0)}</b> 元/500kg；基差 = 现货−期货 = <b class="num" style="color:${basis>=0?'var(--ok)':'var(--warn)'}">${basis.toFixed(0)}</b>（${bp.toFixed(1)}%${basis>=0?'，期货贴水':'，期货升水'}）${A.spotChgPct!=null?`；现货日环比 <b class="num" style="color:${A.spotChgPct>=0?'var(--up)':'var(--dn)'}">${A.spotChgPct>0?'+':''}${A.spotChgPct.toFixed(2)}%</b>`:''}。<br>基差分（自动）：&nbsp;<b class="num" style="color:var(--purple)">+${A.basisScore!=null?A.basisScore:'--'} / 25 项内</b>（贴水≥25%→8分；≥10%→6分；>0→4分；其余→2分）${A.scoreSpot!=null?`，③现货基本面当前 <b class="num">${A.scoreSpot}/25</b>`:''}。方向修正（bias）仍为人工项，其余全部自动计算。`;
+    $('basisbox').innerHTML=`现货 <b class="num">${st.toFixed(2)}</b> 元/斤 → 折盘 <b class="num">${(st*1000).toFixed(0)}</b> 元/500kg；基差 = 现货−期货 = <b class="num" style="color:${basis>=0?'var(--ok)':'var(--warn)'}">${basis.toFixed(0)}</b>（${bp.toFixed(1)}%${basis>=0?'，期货贴水':'，期货升水'}）${A.spotChgPct!=null?`；现货日环比 <b class="num" style="color:${A.spotChgPct>=0?'var(--up)':'var(--dn)'}">${A.spotChgPct>0?'+':''}${A.spotChgPct.toFixed(2)}%</b>`:''}。<br>基差分（自动）：&nbsp;<b class="num" style="color:var(--purple)">+${A.basisScore!=null?A.basisScore:'--'} / 25 项内</b>（贴水≥25%→8分；≥10%→6分；>0→4分；其余→2分）${A.scoreSpot!=null?`，③现货基本面当前 <b class="num">${A.scoreSpot}/25</b>`:''}${(!S.spot.date||S.spot.date<String(S.bars.d[S.bars.d.length-1].d).slice(0,10))?`<br><b style="color:var(--warn)">⚠ 现货数据日 ${S.spot.date||'未知'}（过期）——基差/环比为估值慢变量，非今日方向，方向总纲现货票已自动弃权（n122）</b>`:''}。方向修正（bias）仍为人工项，其余全部自动计算。`;
   }
   /* 风险提示 */
   $('risktag').textContent=A.veto.length?'⛔ 一票否决':'正常';
@@ -5009,7 +5013,7 @@ function renderStrategyInner(){
   {
     const MF=mfAnalyze();
     if(MF.ready){
-      rows.push(`<tr><td><b>主力资金动向</b></td><td><span class="pill ${(MF.behavior==='主力持续增多')?'demand':(MF.behavior==='主力持续增空')?'supply':'dist'}">${esc(MF.behavior)}</span> ${esc(MF.behaviorTxt)}${MF.hedgeTxt?'<br><span style="color:var(--faint)">'+esc(MF.hedgeTxt)+'</span>':''}<br><span style="color:var(--purple)">💡 ${esc(MF.hedgeNote)}</span></td></tr>`);
+      rows.push(`<tr><td><b>主力资金动向</b></td><td><span class="pill ${(MF.behavior==='主力持续增多')?'demand':(MF.behavior==='主力持续增空')?'supply':'dist'}">${esc(MF.behavior)}</span> ${esc(MF.behaviorTxt)}${(MF.behavior==='主力持续增多'&&S.A&&S.A.wy&&/砸盘|派发/.test(S.A.wy.behavior||''))?'<br><span style="color:var(--faint)">（口径注n122：前20席位净多口径——增仓大跌日主力逆势接多/对冲盘常见，与量仓行为「'+esc(S.A.wy.behavior)+'」并存不矛盾，方向以量仓+价格结构为准）</span>':''}${MF.hedgeTxt?'<br><span style="color:var(--faint)">'+esc(MF.hedgeTxt)+'</span>':''}<br><span style="color:var(--purple)">💡 ${esc(MF.hedgeNote)}</span></td></tr>`);
       MF.alerts.forEach(a=>ban.push('🚨 '+esc(a.txt)));
       if(MF.alerts.length) ban.push('⚠ 存在资金背离（见上）：方案A要求——背离不改评级与总分，但人工评估时必须逐条复核一票否决条件，确认无诱多/诱空陷阱后再决策');
     }
@@ -5677,6 +5681,7 @@ function bindUI(){
   });
   const spotChange=()=>{
     S.spot.today=$('spotToday').value; S.spot.yest=$('spotYest').value;
+    S.spot.date=bjStr(bj()); LS.set('spotDate',S.spot.date);   /* n122: 数据日跟踪——手动录入/自动链刷新=今日（自动链仅今日数据才填，见F9守卫） */
     LS.set('spotToday',S.spot.today); LS.set('spotYest',S.spot.yest);
     analyze(); if(S.mode==='close') S.recap=buildRecap();
     renderPanels(); renderHeader();
@@ -6152,6 +6157,7 @@ function bindUI(){
     $('spotToday').value=f.toFixed(2);
     $('spotYest').value=(AS?AS.val:(F9&&F9.prev!=null?F9.prev:BASISSNAP.prev)).toFixed(2);
     spotChange();
+    S.spot.date=fDate; LS.set('spotDate',fDate);   /* n122: 一键填入可能是非今日历史快照，数据日如实记录 */
     const tip=$('basisFillTip');
     tip.textContent='已填入 '+fDate+(AS?' 自动源':(F9?' F9自动源':' 快照'))+' 现货价并重算';
     setTimeout(()=>{tip.textContent='';},5000);
@@ -6343,7 +6349,7 @@ function bindUI(){
     a.download='jd_strategies_'+bjStr(bj())+'.json'; a.click(); URL.revokeObjectURL(a.href);
   };
   /* n54a: 全量数据一键备份导出——journal/strategies/sigSnaps/fitnessTrack/cases/dailyThree/rollLog/持仓跟踪等全部 LS 键打包下载，防清缓存丢数据 */
-  const _BK_KEYS=['journal','strategies','sigSnaps','fitnessTrack','cases','dailyThree','rollLog','contract','apiMode','apiUrl','spotToday','spotYest','bias','posOn','posDir','posEntry','posSL','posTP','posTime','posLots','posNote','lossDate','lossN','maxLossN','ddPeak','ddLast','ddMax','freq','showMA'];   /* n64f修复#2: 主力资金6键已随n77自动化删除出备份 */
+  const _BK_KEYS=['journal','strategies','sigSnaps','fitnessTrack','cases','dailyThree','rollLog','contract','apiMode','apiUrl','spotToday','spotYest','spotDate','bias','posOn','posDir','posEntry','posSL','posTP','posTime','posLots','posNote','lossDate','lossN','maxLossN','ddPeak','ddLast','ddMax','freq','showMA'];   /* n64f修复#2: 主力资金6键已随n77自动化删除出备份 */
   const _bkExport=()=>{
     const out={_ver:'n54',_date:bjStr(bj()),data:{}};
     let n=0;
