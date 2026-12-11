@@ -6391,10 +6391,12 @@ function bindUI(){
         },2500);
       }
     }else{
-      /* n114: 已配置云端但备份异常——静默失败无感知是数据安全缺口；每日首次打开提醒一次，确定→立即重试（非静默，失败弹错误详情） */
+      /* n114: 已配置云端但备份异常——静默失败无感知是数据安全缺口；每日首次打开提醒一次，确定→立即重试（非静默，失败弹错误详情）
+         n125: 分级——仅"永久错误"(401/令牌)或超过3天无成功备份才弹窗；临时错误(网络/限流)不弹，由自动重试自愈，避免偶发403天天吓人 */
       const _tdy=bjStr(bj());
       const _bkErr=LS.get('ghBkErr',''), _bkLast=+LS.get('ghBkLast',0);
-      if((_bkErr||(_bkLast&&Date.now()-_bkLast>3*864e5))&&LS.get('bkRemind','')!==_tdy){
+      const _bkPerm=_bkErr&&(_bkErr.indexOf('401')>=0||_bkErr.indexOf('令牌')>=0);
+      if((_bkPerm||(_bkLast&&Date.now()-_bkLast>3*864e5))&&LS.get('bkRemind','')!==_tdy){
         LS.set('bkRemind',_tdy);
         setTimeout(()=>{
           if(confirm('【云端备份异常提醒】自动备份最近未成功'+(_bkErr?('（原因：'+_bkErr+'）'):'（已超过3天无成功记录）')+'。本地数据目前安全，但云端副本未更新。\n\n常见原因：GitHub 令牌被撤销或过期、网络异常。请到「☁️ 云端自动备份」卡片重新生成并粘贴令牌后「保存并测试」。\n\n点「确定」立即重试一次备份；点「取消」今日不再提醒。')) _ghPush(false);
@@ -6406,6 +6408,7 @@ function bindUI(){
      令牌 ghBkToken 只存本机；ghBkGist 首次推送自动创建（POST，之后 PATCH 同一 gist）；ghBkLast/ghBkErr/ghBkDay 为本机状态键——不进备份包、不在 _BK_KEYS 中，不会触发推送（防递归）。
      触发：①页面载入 5s 后当日未推则静默推一次；②核心数据键 LS.set 后 45s 防抖推送（LS._hook）；③切后台冲刷。恢复：拉取 gist → confirm → 逐键 LS.set → 刷新。 */
   const _GH_KEYS=['ghBkToken','ghBkGist','ghBkLast','ghBkErr','ghBkDay'];
+  let _ghRetryTimer=null,_ghRetryN=0;   /* n125: 临时错误自动重试——偶发403/网络波动不再当天卡死为"异常"，5分钟后静默重试，最多3次；令牌失效(401)不重试 */
   const _ghHeaders=tok=>({'Authorization':'Bearer '+tok,'Accept':'application/vnd.github+json'});
   const _ghPayload=()=>{
     const out={_ver:'n110',_date:bjStr(bj()),data:{}};
@@ -6420,8 +6423,9 @@ function bindUI(){
     if(!tok){ if(tag)tag.textContent='未配置'; if(st)st.textContent='状态：未配置——粘贴令牌后点「保存并测试」'; return; }
     const err=LS.get('ghBkErr',''), last=LS.get('ghBkLast',0), day=LS.get('ghBkDay','');
     const when=last?(day+' '+fmtT(last)):'尚未成功过';
-    if(tag)tag.textContent=err?'⚠ 有错误':'已开启';
-    if(st)st.textContent='状态：'+(err?('❌ '+err+' · 上次成功备份：'+when):('✔ 正常 · 上次备份 '+when));
+    const _tmp=err&&err.indexOf('临时')===0;   /* n125: 临时错误(网络/限流)单独显示，不吓人 */
+    if(tag)tag.textContent=_tmp?'⏳ 重试中':(err?'⚠ 有错误':'已开启');
+    if(st)st.textContent='状态：'+(err?((_tmp?'⏳ ':'❌ ')+err+(_tmp?'（将自动重试）':'')+' · 上次成功备份：'+when):('✔ 正常 · 上次备份 '+when));
   };
   const _ghPush=async(silent)=>{
     const tok=LS.get('ghBkToken','');
@@ -6435,10 +6439,19 @@ function bindUI(){
         headers:_ghHeaders(tok),
         body:JSON.stringify({description:'鸡蛋半量化系统数据备份（自动）',public:false,files:{'jd_backup.json':{content:JSON.stringify(payload)}}})
       });
-      if(r.status===401){ LS.set('ghBkErr','令牌无效或过期(401)'); ghStatRender(); if(!silent)alert('备份失败：令牌无效或已过期（401）——请到 GitHub 重新生成令牌后重新粘贴保存'); return false; }
-      if(!r.ok){ LS.set('ghBkErr','HTTP '+r.status); ghStatRender(); if(!silent)alert('备份失败：HTTP '+r.status); return false; }
+      if(r.status===401){
+        if(_ghRetryTimer){clearTimeout(_ghRetryTimer);_ghRetryTimer=null;}   /* n125: 令牌真失效，停掉挂着的重试 */
+        LS.set('ghBkErr','令牌无效或过期(401)'); ghStatRender(); if(!silent)alert('备份失败：令牌无效或已过期（401）——请到 GitHub 重新生成令牌后重新粘贴保存'); return false;
+      }
+      if(!r.ok){
+        /* n125: 403/429/5xx=临时错误（网络波动/GitHub限流），与令牌失效分级——不弹打断、状态显示"重试中"、5分钟后自动静默重试，最多3次；任何一次成功即自愈清错 */
+        LS.set('ghBkErr','临时错误(HTTP '+r.status+'，网络波动或限流)'); ghStatRender();
+        if(!silent)alert('备份暂时失败（HTTP '+r.status+'，多为网络波动或 GitHub 限流）——将自动重试；若持续失败请检查网络');
+        if(_ghRetryN<3&&!_ghRetryTimer){ _ghRetryN++; _ghRetryTimer=setTimeout(()=>{ _ghRetryTimer=null; _ghPush(true); },5*60*1000); }
+        return false;
+      }
       const j=await r.json();
-      LS.set('ghBkGist',j.id); LS.set('ghBkErr',''); LS.set('ghBkLast',Date.now()); LS.set('ghBkDay',bjStr(bj()));
+      LS.set('ghBkGist',j.id); LS.set('ghBkErr',''); LS.set('ghBkLast',Date.now()); LS.set('ghBkDay',bjStr(bj())); _ghRetryN=0;
       ghStatRender();
       if(!silent){ const b=$('ghBkNowBtn'); if(b){ b.textContent='✔ 已备份到云端'; setTimeout(()=>b.textContent='⤒ 立即备份',1500); } }
       return true;
