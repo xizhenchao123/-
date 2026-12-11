@@ -6096,7 +6096,22 @@ function bindUI(){
     if(!F9||!(F9.spot>0)) return;
     const tip=$('basisFillTip');
     if(F9.date!==bjStr(bj())){
-      if(tip) tip.textContent='ℹ 现货18区自动源数据日 '+F9.date+'（非今日），未自动填入打分卡；可手动录入或待 17:30 数据更新';
+      /* n123: 非当日数据但比当前显示新（F9.date>=S.spot.date）→ 仍更新为基差估值参考：date如实记F9.date，
+         n122b 时效门自动判过期→现货票弃权不误投票；基差显示从陈旧手动值恢复为最新自动值。
+         手动录入的今日值（date=今日>F9.date）天然不被覆盖。 */
+      if(F9.date>=(S.spot.date||'')){
+        const v=F9.spot.toFixed(2), pv=F9.prev!=null?F9.prev.toFixed(2):null;
+        let touched=false;
+        if($('spotToday').value!==v){ $('spotToday').value=v; touched=true; }
+        if(pv!=null&&$('spotYest').value!==pv){ $('spotYest').value=pv; touched=true; }
+        if(touched){
+          LS.set('f9Fill',{d:F9.date,v:v,p:pv||''});
+          S.spot.date=F9.date; LS.set('spotDate',F9.date); spotChange();   /* n123: 先写date再重算（同n122b顺序） */
+        }
+        if(tip) tip.textContent='ℹ 现货18区自动源数据日 '+F9.date+'（最新可得）——已更新为基差估值参考；今日现货价待 17:30 更新后自动填入，届时现货方向票才恢复';
+      } else {
+        if(tip) tip.textContent='ℹ 现货18区自动源数据日 '+F9.date+'（非今日），未自动填入打分卡；可手动录入或待 17:30 数据更新';
+      }
       return;
     }
     const v=F9.spot.toFixed(2), pv=F9.prev!=null?F9.prev.toFixed(2):null;
