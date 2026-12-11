@@ -1,0 +1,54 @@
+name: spot18-daily
+# 现货18区均价云端每日更新（北京 17:50 = UTC 09:50；并行验证期错开本机 17:30 任务，防同窗口推送竞争）
+# 切换云端后本机任务停用时，可改回 '35 9 * * *'（北京 17:35）
+on:
+  schedule:
+    - cron: '50 9 * * *'
+  workflow_dispatch: {}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Restore TDX token from secrets
+        run: |
+          printf '%s' "${{ secrets.TDXTOKEN_JSON }}" > .tdx_token.json
+          test -s .tdx_token.json && echo "TOKEN_RESTORED bytes=$(wc -c < .tdx_token.json)"
+      - name: Seed baseline from live spot18.json (防重复推送：线上已是最新时 NO_CHANGE 跳过)
+        run: |
+          curl -fsSL "https://xizhenchao123.github.io/-/spot18.json?v=$RANDOM$RANDOM" -o spot18_data.json || echo '{"date":"1900-01-01","avg":0}' > spot18_data.json
+          test -s spot18_data.json && echo "BASELINE_SEEDED $(head -c 120 spot18_data.json)"
+      - name: Run pipeline (fetch + parse + push, same script as local)
+        env:
+          SPOT18_WORK: ${{ github.workspace }}
+          SPOT18_OUT: ${{ github.workspace }}/spot18_data.json
+          SPOT18_SRC: ${{ github.workspace }}/spot18_data.json
+        run: node spot18_oauth_fetch.js --headless
+      - name: Write back rotated token (若刷新令牌轮换，写回 secrets 供次日使用)
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GHTOKEN }}
+        run: |
+          python3 -m pip install --quiet pynacl
+          python3 - <<'PY'
+          import os, json, base64, urllib.request
+          from nacl import encoding, public
+          t = os.environ['GH_TOKEN']
+          new = open('.tdx_token.json', 'rb').read()
+          if not new.strip():
+              print('TOKEN_FILE_EMPTY, skip writeback'); raise SystemExit(0)
+          req = urllib.request.Request('https://api.github.com/repos/xizhenchao123/-/actions/secrets/public-key',
+              headers={'Authorization': 'Bearer ' + t, 'Accept': 'application/vnd.github+json'})
+          pk = json.load(urllib.request.urlopen(req))
+          sealed = public.SealedBox(public.PublicKey(pk['key'].encode('utf-8'), encoding.Base64Encoder())).encrypt(new)
+          body = json.dumps({'encrypted_value': base64.b64encode(sealed).decode('utf-8'), 'key_id': pk['key_id']}).encode('utf-8')
+          req = urllib.request.Request('https://api.github.com/repos/xizhenchao123/-/actions/secrets/TDXTOKEN_JSON',
+              data=body, headers={'Authorization': 'Bearer ' + t, 'Accept': 'application/vnd.github+json',
+              'Content-Type': 'application/json'}, method='PUT')
+          r = urllib.request.urlopen(req)
+          print('SECRET_WRITEBACK', r.status)
+          PY
