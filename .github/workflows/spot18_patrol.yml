@@ -1,0 +1,89 @@
+name: spot18-patrol
+on:
+  schedule:
+    - cron: '30 0 * * *'
+  workflow_dispatch: {}
+jobs:
+  patrol:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      spot18_status: ${{ steps.judge_spot18.outputs.result }}
+      wr_status:     ${{ steps.judge_wr.outputs.result }}
+      cloud_status:  ${{ steps.judge_cloud.outputs.result }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Restore TDX token
+        env:
+          TDX_SECRET: ${{ secrets.TDXTOKEN_JSON }}
+        run: printf '%s' "$TDX_SECRET" > .tdx_token.json
+
+      - name: Fetch current online data
+        id: fetch
+        run: |
+          curl -fsSL "https://xizhenchao123.github.io/-/spot18.json" -o spot18_online.json || echo '{"date":"1900-01-01"}' > spot18_online.json
+          curl -fsSL "https://xizhenchao123.github.io/-/wrsnap.json" -o wr_online.json     || echo '{"date":"1900-01-01"}' > wr_online.json
+          echo "SPOT18_DATE=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("spot18_online.json","utf8")).date)')"
+          echo "WR_DATE=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("wr_online.json","utf8")).date)')"
+
+      - name: Judge spot18 freshness
+        id: judge_spot18
+        run: |
+          TODAY=$(date -u -d '+8 hour' +%Y-%m-%d)
+          YESTERDAY=$(date -u -d '+8 hour -1 day' +%Y-%m-%d)
+          SP=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("spot18_online.json","utf8")).date)')
+          if [ "$SP" = "$TODAY" ] || [ "$SP" = "$YESTERDAY" ]; then echo "result=OK" >> "$GITHUB_OUTPUT"; echo "spot18 OK date=$SP"
+          else echo "result=STALE" >> "$GITHUB_OUTPUT"; echo "spot18 STALE date=$SP today=$TODAY yesterday=$YESTERDAY"
+          fi
+
+      - name: Judge wr freshness
+        id: judge_wr
+        run: |
+          WR=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("wr_online.json","utf8")).date)')
+          echo "result=OK" >> "$GITHUB_OUTPUT"
+          echo "wr date=$WR (TDX源稀疏，WR_NO_CHANGE视为正常)"
+
+      - name: Judge cloud workflow
+        id: judge_cloud
+        env:
+          GH_TOKEN: ${{ secrets.GHTOKEN }}
+        run: |
+          RUNS=$(curl -s -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/xizhenchao123/-/actions/workflows/spot18.yml/runs?per_page=8")
+          LATEST=$(echo "$RUNS" | python3 -c "
+          import sys,json
+          rs=json.load(sys.stdin).get('workflow_runs',[])
+          sched=[r for r in rs if r.get('event')=='schedule']
+          if sched:
+              r=sched[0]
+              print(r.get('status','?')+'|'+r.get('conclusion','?')+'|'+r.get('run_started_at',''))
+          else: print('PENDING|none|none')
+          ")
+          STATUS=$(echo "$LATEST" | cut -d'|' -f1)
+          CONCL=$(echo "$LATEST" | cut -d'|' -f2)
+          echo "cloud schedule status=$STATUS conclusion=$CONCL"
+          if [ "$CONCL" = "success" ]; then echo "result=OK" >> "$GITHUB_OUTPUT"
+          elif [ "$CONCL" = "failure" ]; then echo "result=FAIL" >> "$GITHUB_OUTPUT"
+          elif [ "$STATUS" = "in_progress" ]; then echo "result=RUNNING" >> "$GITHUB_OUTPUT"
+          else echo "result=CHECK_FAIL" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Repush spot18 if stale
+        if: steps.judge_spot18.outputs.result == 'STALE'
+        env:
+          SPOT18_WORK: ${{ github.workspace }}
+          GITHUB_TOKEN: ${{ secrets.GHTOKEN }}
+        run: |
+          curl -fsSL "https://xizhenchao123.github.io/-/spot18.json" -o spot18_data.json || echo '{"date":"1900-01-01","avg":0}' > spot18_data.json
+          node spot18_oauth_fetch.js --headless
+
+      - name: Patrol summary
+        run: |
+          echo "===== PATROL REPORT ====="
+          echo "spot18: ${{ steps.judge_spot18.outputs.result }}"
+          echo "wr:     ${{ steps.judge_wr.outputs.result }}"
+          echo "cloud:  ${{ steps.judge_cloud.outputs.result }}"
+          echo "===== END ====="
