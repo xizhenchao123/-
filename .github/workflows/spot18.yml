@@ -3,7 +3,11 @@ name: spot18-daily
 # 切换云端后本机任务停用时，可改回 '35 9 * * *'（北京 17:35）
 on:
   schedule:
+    # n127c: 三时段冗余——GitHub schedule 存在漂移/跳过（12-11 应跑 09:50UTC 实际漂到 12-12 02:55UTC 且失败）
+    # 任何一次成功即 NO_CHANGE 跳过，重复触发无害；北京 17:50 / 19:50 / 21:50
     - cron: '50 9 * * *'
+    - cron: '20 11 * * *'
+    - cron: '50 13 * * *'
   workflow_dispatch: {}
 jobs:
   run:
