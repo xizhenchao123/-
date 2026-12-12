@@ -1,8 +1,4 @@
 name: spot18-daily
-# 鸡蛋期货现货全链云端每日更新（spot18 + spot_append + wr 一体化）
-# 替换本机 Schedule b6e7b203 17:30 + 05938bb6 18:05 两层任务
-# 北京 17:50 / 19:50 / 21:50（三时段冗余防 GitHub schedule 漂移/跳过）
-# 任何一次成功即 NO_CHANGE 跳过，重复触发无害
 on:
   schedule:
     - cron: '50 9 * * *'
@@ -18,49 +14,28 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-
-      - name: Restore TDX token from secrets
+      - name: Restore TDX token
         env:
           TDX_SECRET: ${{ secrets.TDXTOKEN_JSON }}
         run: |
           printf '%s' "$TDX_SECRET" > .tdx_token.json
-          node -e "JSON.parse(require('fs').readFileSync('.tdx_token.json','utf8')); console.log('TOKEN_JSON_VALID bytes='+require('fs').statSync('.tdx_token.json').size)"
-
-      - name: Seed baselines from live repo (防重复推送/基线丢失)
+          node -e "JSON.parse(require('fs').readFileSync('.tdx_token.json','utf8')); console.log('TOKEN_JSON_VALID')"
+      - name: Seed baselines
         run: |
-          curl -fsSL "https://xizhenchao123.github.io/-/spot18.json?v=$RANDOM$RANDOM"   -o spot18_data.json  || echo '{"date":"1900-01-01","avg":0}' > spot18_data.json
-          curl -fsSL "https://xizhenchao123.github.io/-/spot_log.json?v=$RANDOM$RANDOM" -o spot_log.json     || echo '{"days":[],"meta":{"note":"seed failed"}}' > spot_log.json
-          curl -fsSL "https://xizhenchao123.github.io/-/wrsnap.json?v=$RANDOM$RANDOM"   -o wrsnap.json        || echo '{"date":"1900-01-01","total":0}' > wrsnap.json
-          echo "BASELINE spot18=$(head -c 80 spot18_data.json)"
-          echo "BASELINE wrsnap=$(head -c 80 wrsnap.json)"
-
-      - name: Pipeline A — spot18_oauth_fetch (取+parse+push 现货18区均价)
+          curl -fsSL "https://xizhenchao123.github.io/-/spot18.json?v=$RANDOM$RANDOM" -o spot18_data.json || echo '{"date":"1900-01-01","avg":0}' > spot18_data.json
+          curl -fsSL "https://xizhenchao123.github.io/-/wrsnap.json?v=$RANDOM$RANDOM" -o wrsnap.json        || echo '{"date":"1900-01-01","total":0}' > wrsnap.json
+      - name: Pipeline A — spot18_oauth_fetch
         env:
           SPOT18_WORK: ${{ github.workspace }}
           GITHUB_TOKEN: ${{ secrets.GHTOKEN }}
         run: node spot18_oauth_fetch.js --headless
         continue-on-error: true
-
-      - name: Pipeline B — spot_append (基差日志补录)
-        env:
-          SPOT18_WORK: ${{ github.workspace }}
-        if: always()
-        run: |
-          SRC=$(ls -t spot18_deepinfo_*.txt 2>/dev/null | head -1)
-          SRC2=$(ls -t spot_average_*.txt    2>/dev/null | head -1)
-          if [ -n "$SRC" ]; then
-            node spot_append.js "$SRC" "${SRC2:-$SRC}" || echo "spot_append exit=$? (no new dates normal)"
-          else
-            echo "DEEPINFO_TXT_MISSING — skip spot_append"
-          fi
-
-      - name: Pipeline C — wr_daily_fetch (仓单快照)
+      - name: Pipeline B — wr_daily_fetch
         env:
           SPOT18_WORK: ${{ github.workspace }}
           GITHUB_TOKEN: ${{ secrets.GHTOKEN }}
         run: node wr_daily_fetch.js
         continue-on-error: true
-
       - name: Write back rotated token
         if: always()
         env:
@@ -72,7 +47,7 @@ jobs:
           from nacl import encoding, public
           t = os.environ['GH_TOKEN']
           new = open('.tdx_token.json', 'rb').read()
-          if not new.strip(): print('TOKEN_FILE_EMPTY skip'); raise SystemExit(0)
+          if not new.strip(): raise SystemExit(0)
           req = urllib.request.Request('https://api.github.com/repos/xizhenchao123/-/actions/secrets/public-key',
               headers={'Authorization': 'Bearer ' + t, 'Accept': 'application/vnd.github+json'})
           pk = json.load(urllib.request.urlopen(req))
@@ -81,6 +56,6 @@ jobs:
           req = urllib.request.Request('https://api.github.com/repos/xizhenchao123/-/actions/secrets/TDXTOKEN_JSON',
               data=body, headers={'Authorization': 'Bearer ' + t, 'Accept': 'application/vnd.github+json',
               'Content-Type': 'application/json'}, method='PUT')
-          r = urllib.request.urlopen(req)
-          print('SECRET_WRITEBACK', r.status)
+          urllib.request.urlopen(req)
+          print('SECRET_WRITEBACK OK')
           PY
