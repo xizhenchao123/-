@@ -32,6 +32,9 @@ jobs:
           SPOT18_WORK: ${{ github.workspace }}
           SPOT18_OUT: ${{ github.workspace }}/spot18_data.json
           SPOT18_SRC: ${{ github.workspace }}/spot18_data.json
+          # n127b: push_spot18.js 优先读 GITHUB_TOKEN env（.ghtoken 不入库，云端必须显式给）
+          # 缺此变量 → PUSH NO_TOKEN → FINAL PUSH_FAILED（12-12 首跑实测失败根因）
+          GITHUB_TOKEN: ${{ secrets.GHTOKEN }}
         run: node spot18_oauth_fetch.js --headless
       - name: Write back rotated token (若刷新令牌轮换，写回 secrets 供次日使用)
         if: always()
