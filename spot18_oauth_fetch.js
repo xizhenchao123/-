@@ -27,6 +27,20 @@ const QUERY = 'JD2701 鸡蛋现货价格与基差：现货18地区均价明细�
 const QUERY2 = 'JD 现货价格与基差走势（基差历史与全国均价）';
 const PORT = 8765;
 
+/* n127e: 脚本内置留痕——每个出口都写一行 JSON 到 patrol_log.jsonl，不再依赖 AI prompt 里的 PowerShell 追加。
+   定时任务 (Schedule 17:30/08:30) 的 AI 会话可能在执行中断（12-11 三层全失效=零留痕教训），
+   让脚本自身负责留痕无论 AI 死活都有记录。云端运行自动跳过（云端无本地 patrol 语义）。 */
+const PATROL_LOG = path.join(WORK, 'spot_patrol_log.jsonl');
+const KIND = process.env.SPOT18_KIND || (process.env.SPOT18_WORK ? 'cloud' : 'manual');
+function patrolLog(finish, detail, extra){
+  if (process.env.SPOT18_WORK) return;   /* 云端不写本地日志 */
+  try {
+    const line = { ts: new Date().toISOString().replace('T',' ').slice(0,19)+'+08:00', kind: KIND, finish: finish, detail: detail };
+    if (extra && typeof extra === 'object') Object.assign(line, extra);
+    fs.appendFileSync(PATROL_LOG, JSON.stringify(line)+'\n', 'utf8');
+  } catch(e) { /* 留痕失败不影响主流程 */ }
+}
+
 const verifier = crypto.randomBytes(48).toString('base64url');
 const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
 const state = crypto.randomBytes(12).toString('hex');
@@ -180,20 +194,21 @@ async function acquireToken() {
 
 (async () => {
   const access = await acquireToken();
-  if (!access) { console.log('FINAL AUTH_FAILED'); process.exit(2); }
+  if (!access) { patrolLog('AUTH_FAILED', '令牌链彻底失败（--headless 无人值守）'); console.log('FINAL AUTH_FAILED'); process.exit(2); }
 
   const src = await fetchTable(access, QUERY, 'f9_commodity_future_spot_price_table', 'WROTE_SOURCE');
-  if (!src) { console.log('FINAL FETCH_FAILED'); process.exit(4); }
+  if (!src) { patrolLog('FETCH_FAILED', '取现货价主表失败'); console.log('FINAL FETCH_FAILED'); process.exit(4); }
   const src2 = await fetchTable(access, QUERY2, 'spot_average_trend', 'WROTE_SOURCE2');
   if (!src2) console.log('WARN_BASIS_FETCH_FAILED 基差表未取到 spot_log 基差将留空');
 
   const p = runScript('parse_spot18.js', [src]);
-  if (p.code === 2) { console.log('FINAL ABORT_PARSE（无有效新数据，未推送）'); process.exit(2); }
-  if (p.code !== 0) { console.log('FINAL PARSE_FAILED'); process.exit(2); }
-  if (p.out.indexOf('NO_CHANGE') >= 0) { console.log('FINAL NO_CHANGE（线上已最新，无需推送）'); process.exit(0); }
+  if (p.code === 2) { patrolLog('NO_CHANGE', 'PARSE_NO_CHANGE 线上已最新无需推送', { spot18: 'NO_CHANGE' }); console.log('FINAL ABORT_PARSE（无有效新数据，未推送）'); process.exit(2); }
+  if (p.code !== 0) { patrolLog('PARSE_FAILED', 'parse_spot18 退出码=' + p.code, { spot18: 'FAIL' }); console.log('FINAL PARSE_FAILED'); process.exit(2); }
+  if (p.out.indexOf('NO_CHANGE') >= 0) { patrolLog('NO_CHANGE', '线上已最新，解析脚本判定无新数据', { spot18: 'NO_CHANGE' }); console.log('FINAL NO_CHANGE（线上已最新，无需推送）'); process.exit(0); }
 
   const u2 = runScript('push_spot18.js', []);
-  if (u2.out.indexOf('REPO_VERIFIED_SPOT18') >= 0) { console.log('FINAL REPO_VERIFIED_SPOT18'); process.exit(0); }
+  if (u2.out.indexOf('REPO_VERIFIED_SPOT18') >= 0) { patrolLog('SPOT18_PUSHED', '推送成功', { spot18: 'REPO_VERIFIED_SPOT18' }); console.log('FINAL REPO_VERIFIED_SPOT18'); process.exit(0); }
+  patrolLog('PUSH_FAILED', 'push_spot18.js 未返回 REPO_VERIFIED', { spot18: 'FAIL' });
   console.log('FINAL PUSH_FAILED');
   process.exit(5);
 })();
