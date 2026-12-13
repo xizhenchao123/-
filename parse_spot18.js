@@ -3,7 +3,9 @@
    日期自动取 price_table 内最大 trade_date；当日区数<10 视为无有效数据退出（exit 2），防过期覆盖 */
 const fs=require('fs');
 const IN=process.argv[2]||'c:/Users/警长大人/.trae-cn/work/.trae/mcp-output/44eb9bec-7eb0-44e5-ac02-4adb224237e6.txt';
-const OUT=process.env.SPOT18_OUT||'c:/Users/警长大人/.trae-cn/work/spot18_data.json';   /* n126: env 可覆盖（云端=checkout 目录） */
+/* n127k: OUT 三段兜底 SPOT18_OUT → SPOT18_WORK/spot18_data.json → 本机默认（云端 Pipeline A 曾经 PARSE_FAILED 根因：只认 SPOT18_OUT） */
+const path=require('path');
+const OUT=process.env.SPOT18_OUT||(process.env.SPOT18_WORK?path.join(process.env.SPOT18_WORK,'spot18_data.json'):'c:/Users/警长大人/.trae-cn/work/spot18_data.json');
 const raw=fs.readFileSync(IN,'utf8');
 function scan(s,from,open,close){
   let dep=0,inS=false,q='';
