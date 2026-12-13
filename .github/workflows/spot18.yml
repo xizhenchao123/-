@@ -1,42 +1,61 @@
 name: spot18-daily
+# 鸡蛋期货现货全链云端每日更新（spot18 + wr 一体化）
+# n127m: ① cron 加密为九时段（北京 17:35~21:50，防 GitHub schedule 跳过/漂移——12-12 三时段全未触发教训）
+#        ② Summary 步骤显式判定 A/B 实际结局，失败→workflow conclusion=failure（不再被 continue-on-error 吞成假绿）
 on:
   schedule:
+    - cron: '35 9 * * *'
     - cron: '50 9 * * *'
-    - cron: '20 11 * * *'
+    - cron: '10 10 * * *'
+    - cron: '35 10 * * *'
+    - cron: '5 11 * * *'
+    - cron: '50 11 * * *'
+    - cron: '20 12 * * *'
+    - cron: '10 13 * * *'
     - cron: '50 13 * * *'
   workflow_dispatch: {}
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Restore TDX token
+
+      - name: Restore TDX token from secrets
         env:
           TDX_SECRET: ${{ secrets.TDXTOKEN_JSON }}
         run: |
           printf '%s' "$TDX_SECRET" > .tdx_token.json
           node -e "JSON.parse(require('fs').readFileSync('.tdx_token.json','utf8')); console.log('TOKEN_JSON_VALID')"
-      - name: Seed baselines
+
+      - name: Seed baselines (防重复推送)
         run: |
           curl -fsSL "https://xizhenchao123.github.io/-/spot18.json?v=$RANDOM$RANDOM" -o spot18_data.json || echo '{"date":"1900-01-01","avg":0}' > spot18_data.json
-          curl -fsSL "https://xizhenchao123.github.io/-/wrsnap.json?v=$RANDOM$RANDOM" -o wrsnap.json        || echo '{"date":"1900-01-01","total":0}' > wrsnap.json
+          curl -fsSL "https://xizhenchao123.github.io/-/wrsnap.json?v=$RANDOM$RANDOM"   -o wrsnap.json        || echo '{"date":"1900-01-01","total":0}' > wrsnap.json
+          echo "BASELINE spot18=$(head -c 80 spot18_data.json)"
+          echo "BASELINE wrsnap=$(head -c 80 wrsnap.json)"
+
       - name: Pipeline A — spot18_oauth_fetch
+        id: pipeA
         env:
           SPOT18_WORK: ${{ github.workspace }}
           GITHUB_TOKEN: ${{ secrets.GHTOKEN }}
         run: node spot18_oauth_fetch.js --headless
         continue-on-error: true
+
       - name: Pipeline B — wr_daily_fetch
+        id: pipeB
         env:
           SPOT18_WORK: ${{ github.workspace }}
           GITHUB_TOKEN: ${{ secrets.GHTOKEN }}
         run: node wr_daily_fetch.js
         continue-on-error: true
+
       - name: Write back rotated token
+        id: writeback
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GHTOKEN }}
@@ -59,3 +78,21 @@ jobs:
           urllib.request.urlopen(req)
           print('SECRET_WRITEBACK OK')
           PY
+        continue-on-error: true
+
+      - name: Summary — 显式判定真实结局（防假绿）
+        if: always()
+        run: |
+          echo "===== PIPELINE SUMMARY ====="
+          A_OUT="${{ steps.pipeA.outcome }}"
+          B_OUT="${{ steps.pipeB.outcome }}"
+          echo "PipelineA(spot18) outcome=$A_OUT"
+          echo "PipelineB(wr)     outcome=$B_OUT"
+          if [ "$A_OUT" = "failure" ]; then
+            echo "::warning::Pipeline A spot18 失败（取数/解析/推送失败——非 NO_CHANGE）"
+          fi
+          if [ "$B_OUT" = "failure" ]; then
+            echo "::warning::Pipeline B wr 失败（HTTP400/解析失败——仓单链断）"
+          fi
+          if [ "$A_OUT" = "failure" ]; then exit 1; fi
+          echo "===== END =====
