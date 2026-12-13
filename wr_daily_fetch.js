@@ -66,7 +66,7 @@ function fmtD(y) { return y.slice(0, 4) + '-' + y.slice(4, 6) + '-' + y.slice(6,
   if (init.code !== 200) { console.log('FINAL FETCH_FAILED init HTTP ' + init.code); patrolLog('WR_FETCH_FAILED','init HTTP'); process.exit(4); }
 
   const call = await postJson('/traemcp', { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'tdx_futures_deep_info', arguments: { query: QUERY } } }, auth);
-  if (call.code !== 200) { console.log('FINAL FETCH_FAILED call HTTP ' + call.code); patrolLog('WR_FETCH_FAILED','call HTTP'); process.exit(4); }
+  if (call.code !== 200) { console.log('FINAL FETCH_FAILED call HTTP ' + call.code + ' body=' + String(call.body).slice(0, 300)); patrolLog('WR_FETCH_FAILED','call HTTP '+call.code); process.exit(4); }   /* n127l: 打 body 前300字符定位 TDX 400 根因 */
   let j; try { j = sseJson(call.body); } catch (e) { console.log('FINAL FETCH_FAILED SSE ' + call.body.slice(0, 200)); patrolLog('WR_FETCH_FAILED','SSE解析'); process.exit(4); }
   const text = j && j.content && j.content[0] && j.content[0].text || '';
   if (!text || text.indexOf('仓单') < 0) { console.log('FINAL FETCH_FAILED 无仓单数据'); patrolLog('WR_FETCH_FAILED','无仓单数据'); process.exit(4); }
