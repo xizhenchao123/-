@@ -1,6 +1,8 @@
 const fs=require('fs');
 const https=require('https');
-const SRC=process.env.SPOT18_SRC||'C:/Users/警长大人/.trae-cn/work/spot18_data.json';   /* n126: env 可覆盖（云端=checkout 目录） */
+/* n127k: SRC 三段兜底 SPOT18_SRC → SPOT18_WORK/spot18_data.json → 本机默认（云端推送读文件断点） */
+const path0=require('path');
+const SRC=process.env.SPOT18_SRC||(process.env.SPOT18_WORK?path0.join(process.env.SPOT18_WORK,'spot18_data.json'):'C:/Users/警长大人/.trae-cn/work/spot18_data.json');
 const REPO='xizhenchao123/-', BRANCH='main', PATH='spot18.json';
 /* token 从本地文件读取（不落命令行/进程列表）；env GITHUB_TOKEN 优先兼容 */
 let TOKEN=process.env.GITHUB_TOKEN;
