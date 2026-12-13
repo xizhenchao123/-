@@ -1,12 +1,15 @@
 name: spot18-patrol
+# 鸡蛋期货现货三条链每日巡检 + 自动补推（替换本机 Schedule 7e4bc30f）
+# n127m: 双时段 08:30/09:30（北京）防 GitHub schedule 跳过
 on:
   schedule:
     - cron: '30 0 * * *'
+    - cron: '30 1 * * *'
   workflow_dispatch: {}
 jobs:
   patrol:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     outputs:
       spot18_status: ${{ steps.judge_spot18.outputs.result }}
       wr_status:     ${{ steps.judge_wr.outputs.result }}
@@ -16,16 +19,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+
       - name: Restore TDX token
         env:
           TDX_SECRET: ${{ secrets.TDXTOKEN_JSON }}
         run: printf '%s' "$TDX_SECRET" > .tdx_token.json
 
       - name: Fetch current online data
-        id: fetch
         run: |
-          curl -fsSL "https://xizhenchao123.github.io/-/spot18.json" -o spot18_online.json || echo '{"date":"1900-01-01"}' > spot18_online.json
-          curl -fsSL "https://xizhenchao123.github.io/-/wrsnap.json" -o wr_online.json     || echo '{"date":"1900-01-01"}' > wr_online.json
+          curl -fsSL "https://xizhenchao123.github.io/-/spot18.json?v=$RANDOM$RANDOM" -o spot18_online.json || echo '{"date":"1900-01-01"}' > spot18_online.json
+          curl -fsSL "https://xizhenchao123.github.io/-/wrsnap.json?v=$RANDOM$RANDOM"   -o wr_online.json     || echo '{"date":"1900-01-01"}' > wr_online.json
           echo "SPOT18_DATE=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("spot18_online.json","utf8")).date)')"
           echo "WR_DATE=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("wr_online.json","utf8")).date)')"
 
@@ -51,8 +54,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GHTOKEN }}
         run: |
-          RUNS=$(curl -s -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/xizhenchao123/-/actions/workflows/spot18.yml/runs?per_page=8")
+          RUNS=$(curl -s -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/xizhenchao123/-/actions/workflows/spot18.yml/runs?per_page=8")
           LATEST=$(echo "$RUNS" | python3 -c "
           import sys,json
           rs=json.load(sys.stdin).get('workflow_runs',[])
@@ -81,6 +83,7 @@ jobs:
           node spot18_oauth_fetch.js --headless
 
       - name: Patrol summary
+        if: always()
         run: |
           echo "===== PATROL REPORT ====="
           echo "spot18: ${{ steps.judge_spot18.outputs.result }}"
