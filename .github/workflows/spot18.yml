@@ -2,6 +2,7 @@ name: spot18-daily
 # 鸡蛋期货现货全链云端每日更新（spot18 + wr 一体化）
 # n127m: ① cron 加密为九时段（北京 17:35~21:50，防 GitHub schedule 跳过/漂移——12-12 三时段全未触发教训）
 #        ② Summary 步骤显式判定 A/B 实际结局，失败→workflow conclusion=failure（不再被 continue-on-error 吞成假绿）
+# n127q: Summary 重写为单引号简化语法（旧版嵌套引号致 bash EOF 语法错）
 on:
   schedule:
     - cron: '35 9 * * *'
@@ -83,16 +84,9 @@ jobs:
       - name: Summary — 显式判定真实结局（防假绿）
         if: always()
         run: |
-          echo "===== PIPELINE SUMMARY ====="
-          A_OUT="${{ steps.pipeA.outcome }}"
-          B_OUT="${{ steps.pipeB.outcome }}"
-          echo "PipelineA(spot18) outcome=$A_OUT"
-          echo "PipelineB(wr)     outcome=$B_OUT"
-          if [ "$A_OUT" = "failure" ]; then
-            echo "::warning::Pipeline A spot18 失败（取数/解析/推送失败——非 NO_CHANGE）"
-          fi
-          if [ "$B_OUT" = "failure" ]; then
-            echo "::warning::Pipeline B wr 失败（HTTP400/解析失败——仓单链断）"
-          fi
-          if [ "$A_OUT" = "failure" ]; then exit 1; fi
-          echo "===== END =====
+          echo '===== PIPELINE SUMMARY ====='
+          echo "PipelineA spot18 outcome: ${{ steps.pipeA.outcome }}"
+          echo "PipelineB wr outcome: ${{ steps.pipeB.outcome }}"
+          test '${{ steps.pipeA.outcome }}' = 'failure' && exit 1
+          test '${{ steps.pipeB.outcome }}' = 'failure' && exit 1
+          echo '===== END ====='
