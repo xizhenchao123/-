@@ -36,6 +36,7 @@
 <!-- n114: 云端备份异常静默告警（2026-12-04 盘后）——原每日备份提醒仅在未配置ghBkToken时弹出，令牌被撤销/过期或长期断网后备份持续静默失败（ghBkErr置位/ghBkLast停更）用户无感，恢复时才发现无备份；补：已配置令牌但（ghBkErr非空 或 距上次成功>3天）→每日首次打开confirm提醒一次（确定→_ghPush(false)立即重试并弹错误详情，取消→当日不再提醒）；仍只加提醒层不动推送/评分链路 -->
 <!-- n113: 周线背景层（2026-12-04）——用户问「大周期管多久」引出：锚实际只管次日波段（1-3天），缺周级参照。新增 weeklyBg()：日线按自然周聚合为周K，统计已完成周连续收跌/收涨周数（≥2周→下行/上行第N周，1周→周线转跌/转涨，否则周线横盘）+本周动态（较上周收涨跌%，进行中/已收盘标注）；仅在锚卡下追加一行📅周线背景淡色提示，纯背景参考不参与否决/评分/信号，与n112锚互不影响 -->
 <!-- n112: 日线结构锚滞后确认（2026-12-04 午间）——原3日滑动窗单根新收盘K破单调即改判（12-04开盘12-03低点3125>12-02低点3102→当日↓直接翻→），「大周期」一日一翻名不副实；改为d0/d1双窗口滞后确认：当日窗失单调但前窗仍单调→软锚黄牌维持原方向（soft标记+⚠松动），连续两日窗均失单调→才降级中性；用户可见标签「大周期锚」全量改「日线结构锚」（多周期校验里的"大小周期"措辞不动）；纯bars双窗口计算无持久化状态，开盘锁定全天不变 -->
+<!-- n128: 云端备份 HTTP 409 根治（2026-12-14 周一）——实测 GitHub Gist 是「gist 级写锁」：同一 gist 并发 PATCH 必 409（并发写不同文件名同样 409），冲突释放后立即重试即 200。页面备份有 4 个触发源（载入5s首推 / LS变更45s防抖 / 切后台冲刷 / 手动按钮）且同令牌多设备/多标签页会推同一个 gist → 并发写 → 持续 409 → 距上次成功超3天 → 每日弹「云端备份异常提醒」。修复四处：①页面内推送互斥（_ghInFlight/_ghPend，多触发源并发时合并为一次后续推送，消除自撞）；②409 专属退避重试（800/1600/3200/6400ms 共4次），重试耗尽后再读远端核对：若云端已是同一份数据（另一设备/标签页刚写完）视同成功，不误报失败；③内容哈希（ghBkHash，含 _date）——当日数据无变化则跳过写入，从源头减少并发写面；④n114 弹窗逻辑改为「动态验证」：距上次成功超3天或存在错误时先静默自愈一次，成功即不打扰，只在自愈仍失败（401/令牌永久错误，或临时错误且仍超3天无成功）才弹窗——根治「3天没开机就弹异常」误报。备份内容与打分/研判链路完全不动 -->
 <!-- n110: 云端自动备份——_BK_KEYS 全部 localStorage 数据自动静默备份到用户自己的 GitHub secret Gist：新增「☁️ 云端自动备份」设置卡（PAT 只存本机 LS ghBkToken，首次推送自动建 gist、之后 PATCH 同一 gist），触发=载入5s当日未推静默推一次+核心键LS.set后45s防抖推送（LS._hook）+切后台冲刷；恢复=拉gist→confirm→逐键写回→刷新；n91每日导出提醒改为仅在未配置云端时弹出 -->
 <!-- n109: 快照全自动接管（2026-12-01 用户要求「手动操作都改自动、数据每日更新」）——①现货价自动填入：移除「手动值永久尊重」，每日自动价始终覆盖打分卡录入框；②仓单快照自动化：新增 wrsnap.json 数据管线（wr_daily_fetch.js 每日17:30随现货任务推送 TDX F9 仓单日报，note自带近5日序列），页面 fetchWrsnapAuto 优先加载、失败回退硬编码；③排名自动源不变；零仓单不误报「未更新」告警保留 -->
 <!-- n108c: 快照告警修复（2026-12-01 收盘后巡检）——①仓单快照实测更新：F9序列11-19起零星注册(2~20张/日)、11-30月末注销归零，硬编码快照日期/备注同步为真实状态；②零仓单(total=0)不再误报「N天未更新」告警（有仓单且过期才告警）；③现货停更系11-30定时任务失败，已手动补跑spot18管线推送12-01数据（commit 42a98dcc），页面读spot18.json自动恢复 -->
@@ -6392,14 +6393,22 @@ function bindUI(){
       }
     }else{
       /* n114: 已配置云端但备份异常——静默失败无感知是数据安全缺口；每日首次打开提醒一次，确定→立即重试（非静默，失败弹错误详情）
-         n125: 分级——仅"永久错误"(401/令牌)或超过3天无成功备份才弹窗；临时错误(网络/限流)不弹，由自动重试自愈，避免偶发403天天吓人 */
+         n125: 分级——仅"永久错误"(401/令牌)或超过3天无成功备份才弹窗；临时错误(网络/限流)不弹，由自动重试自愈，避免偶发403天天吓人
+         n128: 动态验证——不再凭"距上次成功>3天"直接判定异常（3天没打开页面也会误报）。改为：先静默自愈推送一次，成功即视为健康；自愈后仍失败且属永久错误，或错误仍在，才弹窗提醒 */
       const _tdy=bjStr(bj());
       const _bkErr=LS.get('ghBkErr',''), _bkLast=+LS.get('ghBkLast',0);
       const _bkPerm=_bkErr&&(_bkErr.indexOf('401')>=0||_bkErr.indexOf('令牌')>=0);
-      if((_bkPerm||(_bkLast&&Date.now()-_bkLast>3*864e5))&&LS.get('bkRemind','')!==_tdy){
-        LS.set('bkRemind',_tdy);
-        setTimeout(()=>{
-          if(confirm('【云端备份异常提醒】自动备份最近未成功'+(_bkErr?('（原因：'+_bkErr+'）'):'（已超过3天无成功记录）')+'。本地数据目前安全，但云端副本未更新。\n\n常见原因：GitHub 令牌被撤销或过期、网络异常。请到「☁️ 云端自动备份」卡片重新生成并粘贴令牌后「保存并测试」。\n\n点「确定」立即重试一次备份；点「取消」今日不再提醒。')) _ghPush(false);
+      const _bkStale=!_bkLast||Date.now()-_bkLast>3*864e5;
+      if((_bkErr||_bkStale)&&LS.get('bkRemind','')!==_tdy){
+        setTimeout(async()=>{
+          let ok=false; try{ ok=await _ghPush(true); }catch(e){}
+          const _e2=LS.get('ghBkErr',''), _l2=+LS.get('ghBkLast',0);
+          const _perm2=_e2&&(_e2.indexOf('401')>=0||_e2.indexOf('令牌')>=0);
+          const _stale2=!_l2||Date.now()-_l2>3*864e5;
+          if(ok||(!_e2&&!_stale2)) return;   /* 自愈成功（或数据本就新鲜）→ 不打扰 */
+          if(!_perm2&&!_stale2) return;       /* 仅剩临时错误且近期有成功记录 → 交给自动重试，不弹 */
+          LS.set('bkRemind',_tdy);
+          if(confirm('【云端备份异常提醒】自动备份最近未成功'+(_e2?('（原因：'+_e2+'）'):'（已超过3天无成功记录）')+'。本地数据目前安全，但云端副本未更新。\n\n常见原因：GitHub 令牌被撤销或过期、网络异常、另一台设备正在同时写入同一份云端备份。请到「☁️ 云端自动备份」卡片重新生成并粘贴令牌后「保存并测试」。\n\n点「确定」立即重试一次备份；点「取消」今日不再提醒。')) _ghPush(false);
         },2500);
       }
     }
@@ -6407,8 +6416,9 @@ function bindUI(){
   /* n110: 云端自动备份——_BK_KEYS 全部 LS 数据静默备份到用户自己的 GitHub secret Gist（防清缓存/换设备丢失）。
      令牌 ghBkToken 只存本机；ghBkGist 首次推送自动创建（POST，之后 PATCH 同一 gist）；ghBkLast/ghBkErr/ghBkDay 为本机状态键——不进备份包、不在 _BK_KEYS 中，不会触发推送（防递归）。
      触发：①页面载入 5s 后当日未推则静默推一次；②核心数据键 LS.set 后 45s 防抖推送（LS._hook）；③切后台冲刷。恢复：拉取 gist → confirm → 逐键 LS.set → 刷新。 */
-  const _GH_KEYS=['ghBkToken','ghBkGist','ghBkLast','ghBkErr','ghBkDay'];
+  const _GH_KEYS=['ghBkToken','ghBkGist','ghBkLast','ghBkErr','ghBkDay','ghBkHash'];
   let _ghRetryTimer=null,_ghRetryN=0;   /* n125: 临时错误自动重试——偶发403/网络波动不再当天卡死为"异常"，5分钟后静默重试，最多3次；令牌失效(401)不重试 */
+  let _ghBusy=false,_ghPend=false;   /* n128: 页面内推送互斥——4个触发源（载入5s/LS变更45s/切后台/手动）并发时合并为一次后续推送，杜绝自造 409 */
   const _ghHeaders=tok=>({'Authorization':'Bearer '+tok,'Accept':'application/vnd.github+json'});
   const _ghPayload=()=>{
     const out={_ver:'n110',_date:bjStr(bj()),data:{}};
@@ -6416,6 +6426,9 @@ function bindUI(){
     for(const k of _BK_KEYS){ const v=LS.get(k,''); if(v!==''){ out.data[k]=v; n++; } }
     return n?out:null;
   };
+  const _ghCanon=o=>JSON.stringify({_ver:(o&&o._ver)||'',_date:(o&&o._date)||'',data:(o&&o.data)||{}});
+  const _ghHash=s=>{ let h=5381; for(let i=0;i<s.length;i++){ h=((h<<5)+h)^s.charCodeAt(i); h=h>>>0; } return h+':'+s.length; };   /* n128: 内容指纹——当日数据无变化则跳过写入，从源头减少并发写面 */
+  const _ghSleep=ms=>new Promise(r=>setTimeout(r,ms));
   const ghStatRender=()=>{
     const tag=$('ghBkTag'), st=$('ghBkStat');
     if(!tag&&!st) return;
@@ -6430,28 +6443,58 @@ function bindUI(){
   const _ghPush=async(silent)=>{
     const tok=LS.get('ghBkToken','');
     if(!tok) return false;
-    const payload=_ghPayload();
-    if(!payload){ if(!silent) alert('暂无可备份的数据'); return false; }
-    const gist=LS.get('ghBkGist','');
+    if(_ghBusy){ _ghPend=true; return false; }   /* n128: 已有推送在飞——排队合并，避免同页并发写同一 gist 触发 409 */
+    _ghBusy=true;
     try{
-      const r=await fetch(gist?('https://api.github.com/gists/'+gist):'https://api.github.com/gists',{
-        method:gist?'PATCH':'POST',
-        headers:_ghHeaders(tok),
-        body:JSON.stringify({description:'鸡蛋半量化系统数据备份（自动）',public:false,files:{'jd_backup.json':{content:JSON.stringify(payload)}}})
-      });
+      const payload=_ghPayload();
+      if(!payload){ if(!silent) alert('暂无可备份的数据'); return false; }
+      const gist=LS.get('ghBkGist','');
+      const ph=_ghHash(_ghCanon(payload));
+      /* n128: 内容指纹——与上次成功写入完全一致则无需再写（避免无谓并发写） */
+      if(gist && !LS.get('ghBkErr','') && LS.get('ghBkHash','')===ph){
+        LS.set('ghBkLast',Date.now()); LS.set('ghBkDay',bjStr(bj())); ghStatRender(); return true;
+      }
+      const body=JSON.stringify({description:'鸡蛋半量化系统数据备份（自动）',public:false,files:{'jd_backup.json':{content:JSON.stringify(payload)}}});
+      const doReq=async()=>{
+        const r=await fetch(gist?('https://api.github.com/gists/'+gist):'https://api.github.com/gists',{
+          method:gist?'PATCH':'POST', headers:_ghHeaders(tok), body
+        });
+        return r;
+      };
+      let r=await doReq(), is409=false;
+      if(r.status===409){
+        /* n128: Gist 是 gist 级写锁——并发写必 409。退避重试 4 次（800/1600/3200/6400ms），冲突释放后必成功 */
+        is409=true;
+        for(const w of [800,1600,3200,6400]){
+          await _ghSleep(w);
+          r=await doReq();
+          if(r.status!==409) break;
+        }
+      }
       if(r.status===401){
         if(_ghRetryTimer){clearTimeout(_ghRetryTimer);_ghRetryTimer=null;}   /* n125: 令牌真失效，停掉挂着的重试 */
         LS.set('ghBkErr','令牌无效或过期(401)'); ghStatRender(); if(!silent)alert('备份失败：令牌无效或已过期（401）——请到 GitHub 重新生成令牌后重新粘贴保存'); return false;
       }
       if(!r.ok){
-        /* n125: 403/429/5xx=临时错误（网络波动/GitHub限流），与令牌失效分级——不弹打断、状态显示"重试中"、5分钟后自动静默重试，最多3次；任何一次成功即自愈清错 */
-        LS.set('ghBkErr','临时错误(HTTP '+r.status+'，网络波动或限流)'); ghStatRender();
-        if(!silent)alert('备份暂时失败（HTTP '+r.status+'，多为网络波动或 GitHub 限流）——将自动重试；若持续失败请检查网络');
+        /* n125: 403/429/5xx=临时错误（网络波动/GitHub限流），与令牌失效分级——不弹打断、状态显示"重试中"、5分钟后自动静默重试，最多3次；任何一次成功即自愈清错
+           n128: 409 仍失败时先核对远端内容——若云端已是同一份数据（另一台设备/另一个标签页刚写成功），视同备份成功，不误报失败 */
+        if(is409&&gist){
+          try{
+            const gr=await fetch('https://api.github.com/gists/'+gist,{headers:_ghHeaders(tok)});
+            if(gr.ok){ const gj=await gr.json(); const f=gj.files&&gj.files['jd_backup.json'];
+              if(f&&f.content){ let c=f.content; if(f.truncated&&f.raw_url){ const rr=await fetch(f.raw_url); c=await rr.text(); }
+                let pk=null; try{ pk=JSON.parse(c); }catch(e){}
+                if(pk && _ghHash(_ghCanon(pk))===ph){ LS.set('ghBkHash',ph); LS.set('ghBkErr',''); LS.set('ghBkLast',Date.now()); LS.set('ghBkDay',bjStr(bj())); _ghRetryN=0; ghStatRender(); return true; }
+              } }
+          }catch(e){}
+        }
+        LS.set('ghBkErr',(is409?'临时错误(HTTP 409，云端并发写入冲突)':'临时错误(HTTP '+r.status+'，网络波动或限流)')); ghStatRender();
+        if(!silent)alert('备份暂时失败（HTTP '+r.status+(is409?'，云端并发写入冲突':'，多为网络波动或 GitHub 限流')+'）——将自动重试；若持续失败请检查网络');
         if(_ghRetryN<3&&!_ghRetryTimer){ _ghRetryN++; _ghRetryTimer=setTimeout(()=>{ _ghRetryTimer=null; _ghPush(true); },5*60*1000); }
         return false;
       }
       const j=await r.json();
-      LS.set('ghBkGist',j.id); LS.set('ghBkErr',''); LS.set('ghBkLast',Date.now()); LS.set('ghBkDay',bjStr(bj())); _ghRetryN=0;
+      LS.set('ghBkGist',j.id); LS.set('ghBkHash',ph); LS.set('ghBkErr',''); LS.set('ghBkLast',Date.now()); LS.set('ghBkDay',bjStr(bj())); _ghRetryN=0;
       ghStatRender();
       if(!silent){ const b=$('ghBkNowBtn'); if(b){ b.textContent='✔ 已备份到云端'; setTimeout(()=>b.textContent='⤒ 立即备份',1500); } }
       return true;
@@ -6459,6 +6502,9 @@ function bindUI(){
       LS.set('ghBkErr','网络错误'); ghStatRender();
       if(!silent) alert('备份失败：网络错误——请检查网络后点「立即备份」重试');
       return false;
+    }finally{
+      _ghBusy=false;
+      if(_ghPend){ _ghPend=false; setTimeout(()=>_ghPush(true),600); }   /* n128: 合并的推送在当前推送结束后补跑一次 */
     }
   };
   const _ghRestore=async()=>{
