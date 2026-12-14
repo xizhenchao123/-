@@ -6,9 +6,11 @@ name: spot18-daily
 # n130: 实测漂移未根治——12-13 九个时段 cron 全部被 GitHub 推迟 14~16 小时（01:18~03:48Z 才陆续执行，「当晚更新」变成次日上午）
 #       改为每 2 小时一次全天候兜底（UTC 00:40 起每 2 小时 = 北京 08:40/10:40/…/06:40），频率换时效；
 #       管线幂等（PARSE_NO_CHANGE / WR_NO_DATA / WR_NO_CHANGE 均不推送），多跑=多检查，绝不强行推无新数据
+# n133: 每2小时兜底仍被漂移吞班（12-14 白天 04:40Z/06:40Z 两班未触发）——加密为每小时一班（UTC 40 分）；
+#       幂等不重复推送，公共仓库 Actions 免费；与 spot18_patrol(10分) 错峰 30 分钟防 TDX token 写回并发
 on:
   schedule:
-    - cron: '40 */2 * * *'
+    - cron: '40 * * * *'
   workflow_dispatch: {}
 jobs:
   run:
