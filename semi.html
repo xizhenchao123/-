@@ -37,6 +37,7 @@
 <!-- n113: 周线背景层（2026-12-04）——用户问「大周期管多久」引出：锚实际只管次日波段（1-3天），缺周级参照。新增 weeklyBg()：日线按自然周聚合为周K，统计已完成周连续收跌/收涨周数（≥2周→下行/上行第N周，1周→周线转跌/转涨，否则周线横盘）+本周动态（较上周收涨跌%，进行中/已收盘标注）；仅在锚卡下追加一行📅周线背景淡色提示，纯背景参考不参与否决/评分/信号，与n112锚互不影响 -->
 <!-- n112: 日线结构锚滞后确认（2026-12-04 午间）——原3日滑动窗单根新收盘K破单调即改判（12-04开盘12-03低点3125>12-02低点3102→当日↓直接翻→），「大周期」一日一翻名不副实；改为d0/d1双窗口滞后确认：当日窗失单调但前窗仍单调→软锚黄牌维持原方向（soft标记+⚠松动），连续两日窗均失单调→才降级中性；用户可见标签「大周期锚」全量改「日线结构锚」（多周期校验里的"大小周期"措辞不动）；纯bars双窗口计算无持久化状态，开盘锁定全天不变 -->
 <!-- n129: 迁移恢复双通道（2026-12-14 周一）——①「从云端恢复」修复新设备缺口：原版本机无 ghBkGist 直接拒绝，换手机/换平台旧备份拿不回；现自动按描述搜索令牌名下的备份 Gist，确认后认领并恢复。②新增「从文件恢复」按钮：jd_backup.json 离线导入（不依赖令牌/网络），导入后立即刷新。只动恢复入口，备份推送/打分/研判链路零改动 -->
+<!-- n131: 黄色⚠误报根治（2026-12-14）——①日线陈旧判据三处重写（n32黄条/n17红块/emRescueKlines备源）：新浪日线接口盘中本就不含今日未收bar（12-14实测jd2702），原「日线末根≠今日」判据让健康数据整个交易时段常驻黄条/红块+备源每60s空转刷console；改判据=「日线落后于最新已收交易日」（prevTradingDayStr会话感知：盘中=上一交易日/收盘后=今日，由5分钟可见日期推出）②新增日线缺口自愈 synthDailyFromM5（fetchAllKlines尾）：新浪日线断供时按已收交易日聚合5分钟补缺口，量闸失真日/单日<20根不合成，日线源恢复后整组替换真实日线③快照时效告警（现货/仓单/排名）改交易日口径：HOLIDAYS提升为全局TRADING_HOLIDAYS，新增isTDay/tradingDaysBetween/snapshotExpectedDate，周一早上不再误报「已2天未更新」，文案改「未更新至X（现Y，落后N个交易日）」；零仓单不告警/自动源优先守卫全部保留。研判打分/一票否决/信号链路零改动 -->
 <!-- n128: 云端备份 HTTP 409 根治（2026-12-14 周一）——实测 GitHub Gist 是「gist 级写锁」：同一 gist 并发 PATCH 必 409（并发写不同文件名同样 409），冲突释放后立即重试即 200。页面备份有 4 个触发源（载入5s首推 / LS变更45s防抖 / 切后台冲刷 / 手动按钮）且同令牌多设备/多标签页会推同一个 gist → 并发写 → 持续 409 → 距上次成功超3天 → 每日弹「云端备份异常提醒」。修复四处：①页面内推送互斥（_ghInFlight/_ghPend，多触发源并发时合并为一次后续推送，消除自撞）；②409 专属退避重试（800/1600/3200/6400ms 共4次），重试耗尽后再读远端核对：若云端已是同一份数据（另一设备/标签页刚写完）视同成功，不误报失败；③内容哈希（ghBkHash，含 _date）——当日数据无变化则跳过写入，从源头减少并发写面；④n114 弹窗逻辑改为「动态验证」：距上次成功超3天或存在错误时先静默自愈一次，成功即不打扰，只在自愈仍失败（401/令牌永久错误，或临时错误且仍超3天无成功）才弹窗——根治「3天没开机就弹异常」误报。备份内容与打分/研判链路完全不动 -->
 <!-- n110: 云端自动备份——_BK_KEYS 全部 localStorage 数据自动静默备份到用户自己的 GitHub secret Gist：新增「☁️ 云端自动备份」设置卡（PAT 只存本机 LS ghBkToken，首次推送自动建 gist、之后 PATCH 同一 gist），触发=载入5s当日未推静默推一次+核心键LS.set后45s防抖推送（LS._hook）+切后台冲刷；恢复=拉gist→confirm→逐键写回→刷新；n91每日导出提醒改为仅在未配置云端时弹出 -->
 <!-- n109: 快照全自动接管（2026-12-01 用户要求「手动操作都改自动、数据每日更新」）——①现货价自动填入：移除「手动值永久尊重」，每日自动价始终覆盖打分卡录入框；②仓单快照自动化：新增 wrsnap.json 数据管线（wr_daily_fetch.js 每日17:30随现货任务推送 TDX F9 仓单日报，note自带近5日序列），页面 fetchWrsnapAuto 优先加载、失败回退硬编码；③排名自动源不变；零仓单不误报「未更新」告警保留 -->
@@ -1831,6 +1832,56 @@ function toBars(raw, cap){
   const arr = [...map.values()].sort((a,b)=>a.t-b.t);
   return cap ? arr.slice(-cap) : arr;
 }
+/* n131: 日线陈旧判定基线——新浪日线接口盘中本就不含今日未收bar（12-14实测jd2702盘中末根=上一交易日），
+   原「日线末根≠今日」判据让健康数据整个交易时段误报黄条/红块，且备源每60s空转刷console。
+   基线改为「最新已收交易日」：由5分钟可见日期推出（会话感知——盘中今日bar未收：=今日之前的最大可见日期；
+   收盘后/休市日：今日bar已收，=可见最大日期）。 */
+function prevTradingDayStr(){
+  const tStr=bjStr(bj());
+  const arr=S.bars.m5||[];
+  let mx='';   /* n131 注意：不能用null初始化——'日期'>null 走数值比较(NaN)恒false */
+  for(const b of arr){ const ds=bjStr(new Date(b.t)); if(ds>mx) mx=ds; }
+  if(!mx) return null;
+  if(mx===tStr&&bjHM()<1500){   /* 盘中：今日bar未收盘，不算已收交易日 */
+    let prev='';
+    for(const b of arr){ const ds=bjStr(new Date(b.t)); if(ds<tStr&&ds>prev) prev=ds; }
+    return prev||null;
+  }
+  return mx;
+}
+function dailyBehind(){
+  const lastD=S.bars.d.length?bjStr(new Date(S.bars.d[S.bars.d.length-1].t)):null;
+  const prev=prevTradingDayStr();
+  return !!(lastD&&prev&&lastD<prev);   /* 日线落后于最新已收交易日=真缺口 */
+}
+/* n131: 日线断供自愈——新浪日线拉取失败/断供时（如手机端被拦），按已收交易日聚合5分钟补缺口
+   （趋势锚/周线背景/打分骨架依赖日线）。守卫：量闸失真日不合成（n120弃用的m5不可信）、
+   单日<20根（不足半个交易日）不合成、只补(lastD,最新已收交易日]区间。
+   合成bar无结算价s字段（F9自算诚实显示·待日线结算价）；日线源恢复后 fetchAllKlines 整组替换为真实日线。 */
+function synthDailyFromM5(){
+  if(S.volGateOn||!(S.bars.m5&&S.bars.m5.length)) return;
+  const lastD=S.bars.d.length?bjStr(new Date(S.bars.d[S.bars.d.length-1].t)):null;
+  const prev=prevTradingDayStr();
+  if(!prev||!lastD||lastD>=prev) return;
+  const byDay={};
+  for(const b of S.bars.m5){
+    const ds=bjStr(new Date(b.t));
+    if(!(ds>lastD&&ds<=prev)) continue;
+    (byDay[ds]=byDay[ds]||[]).push(b);
+  }
+  const added=[];
+  for(const ds of Object.keys(byDay)){
+    const bs=byDay[ds];
+    if(bs.length<20) continue;
+    const o=bs[0].o; let h=-1e18,l=1e18,v=0,oi=0;
+    for(const b of bs){ if(b.h>h)h=b.h; if(b.l<l)l=b.l; v+=b.v; if(b.oi)oi=b.oi; }
+    added.push({t:Date.parse(ds+'T00:00:00+08:00'),o:o,h:h,l:l,c:bs[bs.length-1].c,v:v,oi:oi});
+  }
+  if(!added.length) return;
+  added.sort((a,b)=>a.t-b.t);
+  S.bars.d=S.bars.d.concat(added).sort((a,b)=>a.t-b.t);
+  console.log('[n131] 日线缺口自愈：5分钟聚合补入 '+added.map(b=>bjStr(new Date(b.t))).join(',')+'（合成口径，日线源恢复后自动替换为真实日线）');
+}
 async function fetchAllKlines(){
   /* n46: Trae 推送链路已废弃（10-14 停更，浏览器新浪/东财双源为唯一主链路）——不再探测 jd_latest.json */
   const sym = S.contract;
@@ -1863,6 +1914,7 @@ async function fetchAllKlines(){
   }
   if(h1.length) S.bars.h1 = toBars(h1, 200);
   if(d.length)  S.bars.d  = toBars(d, null);
+  synthDailyFromM5();   /* n131: 日线断供自愈——紧随bars写入，60s慢循环自动补缺口 */
 }
 /* n46: tryLoadTraePush 已删除——Trae 推送链路 10-14 停更废弃，不再整段保留死代码。
    n77: ifindAutoFill 已随 iFinD 死数据模块一并删除（触发来源早已停更）。 */
@@ -2332,10 +2384,10 @@ async function emRescueKlines(){
      此时拉备源也拿不到今日 bar，直接跳过避免休市日每 60s 空转；tick 未取到不拦（保首开救援）。 */
   const _today=bjStr(bj());
   if(S.emTick&&S.emTick.t&&bjStr(new Date(S.emTick.t))!==_today) return;
-  const b5=S.bars.m5[S.bars.m5.length-1], bH=S.bars.h1[S.bars.h1.length-1], bD=S.bars.d[S.bars.d.length-1];
+  const b5=S.bars.m5[S.bars.m5.length-1], bH=S.bars.h1[S.bars.h1.length-1];
   const stale5=!b5||bjStr(new Date(b5.t))<_today;
   const staleH=!bH||bjStr(new Date(bH.t))<_today;
-  const staleD=!bD||bjStr(new Date(bD.t))<_today;
+  const staleD=dailyBehind();   /* n131: 日线判据改「落后于最新已收交易日」——盘中新浪日线缺今日属正常，不再每60s空转拉备源刷console */
   if(!stale5&&!staleH&&!staleD) return;
   const _g=S.gen||0;   /* n89: 代际锁——备源在途时切合约则旧合约K线丢弃 */
   try{
@@ -2357,6 +2409,59 @@ function sinaKlineAlive(){
 /* n43: openctp 轮询停用——dict.openctp.cn 无 https，GitHub Pages(https) 下浏览器 mixed-content
    拦截必现 ERR_FAILED（见第87节定案），轮询=每2分钟发一个必败请求+污染控制台。
    交叉校验价值由东财停板字段 zt/dt（n42）承接；openctp 代码留档，将来自建 CTP 网关时复用。 */
+/* n131: 交易日历提升为全局——快照类告警（现货/仓单/排名）与watchdog共用同一份假日表；快照时效改「交易日」口径
+   （原按自然日天数：周一早上看到周五快照必误报「已2天未更新」）。国务院通常于前一年11-12月公布次年安排，届时核对更新。 */
+const TRADING_HOLIDAYS=new Set([
+  '2026-01-01','2026-01-02',                /* 元旦（1-1周四，1-2周五休市） */
+  '2026-02-16','2026-02-17','2026-02-18','2026-02-19','2026-02-20', /* 春节（除夕2-16周一，假期2-15~2-22，工作日部分） */
+  '2026-04-06',                              /* 清明（4-5周日，4-6周一补休） */
+  '2026-05-04','2026-05-05',                /* 劳动节（5-1周五，工作日部分5-4/5-5） */
+  '2026-06-19',                              /* 端午（6-19周五） */
+  '2026-09-25',                              /* 中秋（9-25周五） */
+  '2026-10-01','2026-10-02','2026-10-05','2026-10-06','2026-10-07','2026-10-08', /* 国庆（10-3/4为周末，工作日部分） */
+  '2027-01-01','2027-01-04',                /* 元旦（1-1周六，顺延补休1-4周五→1-4为周五补休） */
+  '2027-02-08','2027-02-09','2027-02-10','2027-02-11','2027-02-12', /* 春节（初一2-6周六，假期2-7~2-13，工作日部分） */
+  '2027-04-05',                              /* 清明 */
+  '2027-05-03','2027-05-04','2027-05-05',   /* 劳动节 */
+  '2027-06-09','2027-06-10','2027-06-11',   /* 端午 */
+  '2027-09-14','2027-09-15','2027-09-16',   /* 中秋 */
+  '2027-10-01','2027-10-04','2027-10-05','2027-10-06','2027-10-07','2027-10-08' /* 国庆+中秋连休 */
+]);
+/* 交易日判定：用「北京中午=UTC04:00 同天」技巧取星期几（getUTCDay），周一~周五且非假日 */
+function isTDay(ds){
+  const d=new Date(Date.parse(ds+'T12:00:00+08:00'));
+  if(isNaN(d.getTime())) return false;
+  const w=d.getUTCDay();
+  return w>=1&&w<=5&&!TRADING_HOLIDAYS.has(ds);
+}
+/* (from,to] 区间交易日计数；to<=from 或参数无效→0；循环上限400天防异常日期死循环 */
+function tradingDaysBetween(fromStr,toStr){
+  if(!fromStr||!toStr||toStr<=fromStr) return 0;
+  const d=new Date(Date.parse(fromStr+'T12:00:00+08:00'));
+  if(isNaN(d.getTime())) return 0;
+  let n=0;
+  for(let i=0;i<400;i++){
+    d.setUTCDate(d.getUTCDate()+1);
+    const ds=d.toISOString().slice(0,10);
+    if(ds>toStr) break;
+    if(isTDay(ds)) n++;
+  }
+  return n;
+}
+/* n131: 快照期望数据日——现货/仓单/排名均收市后发布（现货管线17:50/排行约17:30）：交易日18:30后期望=今日，
+   其余时点（盘中/盘前/周末假日）逐日回退上一交易日；上限30次防死循环 */
+function snapshotExpectedDate(){
+  const now=bjStr(bj());
+  if(isTDay(now)&&bjHM()>=1830) return now;
+  const d=new Date(Date.parse(now+'T12:00:00+08:00'));
+  if(isNaN(d.getTime())) return null;
+  for(let i=0;i<30;i++){
+    d.setUTCDate(d.getUTCDate()-1);
+    const ds=d.toISOString().slice(0,10);
+    if(isTDay(ds)) return ds;
+  }
+  return null;
+}
 let _wd=null;
 function watchdog(){
   const today=bjStr(bj());
@@ -2370,23 +2475,7 @@ function watchdog(){
      改为灰色温和提示。n64d: 法定假日修复——期货市场周末必休（调休补班日也不开市），
      工作日假日靠日历表 HOLIDAYS 判定；国务院通常于前一年11-12月公布次年安排，
      届时核对更新此表即可（2027 年安排以官方公告为准）。 */
-  const HOLIDAYS=new Set([
-    /* n73: 补全 2026 年法定假日（2025-11 官方公布口径：期货市场休市日=工作日假期+调休休市） */
-    '2026-01-01','2026-01-02',                /* 元旦（1-1周四，1-2周五休市） */
-    '2026-02-16','2026-02-17','2026-02-18','2026-02-19','2026-02-20', /* 春节（除夕2-16周一，假期2-15~2-22，工作日部分） */
-    '2026-04-06',                              /* 清明（4-5周日，4-6周一补休） */
-    '2026-05-04','2026-05-05',                /* 劳动节（5-1周五，工作日部分5-4/5-5） */
-    '2026-06-19',                              /* 端午（6-19周五） */
-    '2026-09-25',                              /* 中秋（9-25周五） */
-    '2026-10-01','2026-10-02','2026-10-05','2026-10-06','2026-10-07','2026-10-08', /* 国庆（10-3/4为周末，工作日部分） */
-    '2027-01-01','2027-01-04',                /* 元旦（1-1周六，顺延补休1-4周五→1-4为周五补休） */
-    '2027-02-08','2027-02-09','2027-02-10','2027-02-11','2027-02-12', /* 春节（初一2-6周六，假期2-7~2-13，工作日部分） */
-    '2027-04-05',                              /* 清明 */
-    '2027-05-03','2027-05-04','2027-05-05',   /* 劳动节 */
-    '2027-06-09','2027-06-10','2027-06-11',   /* 端午 */
-    '2027-09-14','2027-09-15','2027-09-16',   /* 中秋 */
-    '2027-10-01','2027-10-04','2027-10-05','2027-10-06','2027-10-07','2027-10-08' /* 国庆+中秋连休 */
-  ]);
+  const HOLIDAYS=TRADING_HOLIDAYS;   /* n131: 假日表提升为全局（现货/仓单/排名快照的交易日口径告警共用同一份），表内容移至 watchdog 之前 */
   const _dow=bj().getDay();
   const _bjNow=bj();
   const _todayStr=bjStr(_bjNow);
@@ -4230,11 +4319,15 @@ function renderHeader(){
     const lastM=S.bars.m5.length? S.bars.m5[S.bars.m5.length-1] : null;
     const m5TodayN=lastM? S.bars.m5.filter(b=>bjStr(new Date(b.t))===tStr).length : 0;
     const m5Txt=lastM? (m5TodayN?('今日 '+fmtT(lastM.t)+'（含今日 '+m5TodayN+' 根）'):(bjStr(new Date(lastM.t))+' '+fmtT(lastM.t)+'（历史）')):'--';
-    const stale=lastD&&lastD!==tStr&&inSession();
+    /* n131: 判据重写——原 stale=「日线末根≠今日」&&inSession() 在盘中恒真（新浪日线本就不含未收bar），
+       健康数据整个交易时段误报黄条。改判据=日线落后于最新已收交易日（prevTradingDayStr 会话感知：
+       盘中=上一交易日、收盘后=今日）；缺口由5分钟聚合自愈（synthDailyFromM5）补齐后自动消失。 */
+    const prevTD=prevTradingDayStr();
+    const stale=!!(lastD&&prevTD&&lastD<prevTD);
     /* n46: pushStale 提示移除——Trae 推送链路已废弃，浏览器双源为主链路，"降级"文案为历史噪音 */
     if(stale){
       sb.style.display='block';
-      sb.textContent='⚠ 分析口径为混合时点：日线截至 '+lastD+'（趋势/打分骨架为历史） / 5分钟截至 '+m5Txt+'（量仓/短线部分）——打分/否决/研判非当日完整口径，顶部现价为实时';
+      sb.textContent='⚠ 分析口径为混合时点：日线截至 '+lastD+'，缺已收交易日 '+prevTD+' 及之后的日线（趋势/打分骨架落后） / 5分钟截至 '+m5Txt+'（量仓/短线部分）——缺口由5分钟聚合自动补齐（n131），补齐后本提示消失';
     }
     else sb.style.display='none';
   })();
@@ -5030,10 +5123,10 @@ function renderStrategyInner(){
   const dLastD=S.bars.d.length?bjStr(new Date(S.bars.d[S.bars.d.length-1].t)):null;
   const todayStr=bjStr(bj());
   const tickTodayD=S.emTick&&S.emTick.t&&bjStr(new Date(S.emTick.t))===todayStr;
-  const dataStale=dLastD&&dLastD<todayStr&&tickTodayD;
+  const dataStale=dailyBehind()&&tickTodayD;   /* n131: 判据改「日线落后于最新已收交易日」——盘中日线缺今日属正常（新浪日线不含未收bar），不再误报红块 */
   el.innerHTML=
-   `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:4px"><span class="tag">📅 数据截至 ${dLastD||'--'}（日线 ${S.bars.d.length} 根）</span>${dataStale?'<span class="tag" style="color:#ff8a80;border-color:#e6483d">今日日线未更新</span>':''}</div>`+
-   (dataStale?`<div style="margin:0 0 6px;padding:8px 10px;border-radius:8px;background:rgba(230,72,61,.15);border:1px solid #e6483d;color:#ff8a80;font-size:12px;line-height:1.6"><b>⛔ 本卡指标基于截至 ${dLastD} 的日线计算，今日（${todayStr}，交易日）日线尚未更新</b>——设备数据源可能被拦截。请先按顶部看门狗提示修复数据，在此之前请勿按本卡价位操作。</div>`:'')+
+   `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:4px"><span class="tag">📅 数据截至 ${dLastD||'--'}（日线 ${S.bars.d.length} 根）</span>${dataStale?'<span class="tag" style="color:#ff8a80;border-color:#e6483d">日线缺口</span>':''}</div>`+
+   (dataStale?`<div style="margin:0 0 6px;padding:8px 10px;border-radius:8px;background:rgba(230,72,61,.15);border:1px solid #e6483d;color:#ff8a80;font-size:12px;line-height:1.6"><b>⛔ 本卡指标基于截至 ${dLastD} 的日线计算，最新已收交易日的日线数据缺失</b>——设备数据源可能被拦截；5分钟正常时页面会自动聚合补齐（n131），补齐前请勿按本卡价位操作。</div>`:'')+
    `<div class="recaph" style="border-left-color:var(--purple)">🤖 AI 策略输出（评级+价位+一票否决自动生成，非交易指令）</div>`+
    `<div class="lvlwrap"><table class="lvl"><tr><th style="width:130px">项目</th><th>内容</th></tr>${rows.join('')}</table></div>`+
    fsec('anchor','🧭 日线结构锚与顺逆势一致性',FG.anchor)+
@@ -5954,9 +6047,11 @@ function bindUI(){
     }
     /* n63b 修复#5: 快照时效警示——n76改按实际展示日期计算（AS/F9激活时原错按BASISSNAP.date致误标） */
     const _snapDate=AS?AS.date:(F9?F9.date:BASISSNAP.date);
-    const _rawStale=Math.floor((bj() - new Date(_snapDate+'T15:00:00+08:00'))/86400000);
-    const _staleDays=Math.max(0,_rawStale);
-    const _staleTag=_rawStale<0?'<b style="color:var(--warn)">⚠ 快照日期异常（未来）</b>　':(_staleDays>=2?'<b style="color:var(--warn)">⚠ 快照已'+_staleDays+'天未更新</b>　':'');
+    /* n131: 快照时效改交易日口径——原按自然日天数，周一早上看到周五快照必误报「已2天未更新」；
+       未来异常仅当快照日期晚于今日（周日落盘的现货数据不再误标未来）。 */
+    const _expDate=snapshotExpectedDate();
+    const _staleTD=tradingDaysBetween(_snapDate,_expDate);
+    const _staleTag=(_snapDate&&bjStr(bj())<_snapDate)?'<b style="color:var(--warn)">⚠ 快照日期异常（未来）</b>　':(_staleTD>=2?'<b style="color:var(--warn)">⚠ 快照未更新至 '+_expDate+'（现 '+_snapDate+'，落后'+_staleTD+'个交易日）</b>　':'');
     /* n76: F9官方基差（结算口径）自动自算=现货×1000−对应日期日线结算价s（bar.t为时间戳，按'YYYY-MM-DDT00:00+08:00'解析匹配）；
        结算价缺失诚实显示--；TDX表basis_value口径不同（11-18实测801 vs 自算895）不入库 */
     let f9b=null,f9p=null,f9bTag='';
@@ -5990,14 +6085,16 @@ function bindUI(){
     if(wr){ /* n109: 仓单自动源——wrsnap.json（TDX F9 仓单日报管线每日17:30自动推送）优先，失败回退硬编码快照；过期末更新仅在有仓单时告警 */
     const WA=window._wrsnapAuto||null;
     const W=(WA&&!WA.err)?WA:WRSNAP;
-    const _wd2=Math.floor((bj() - new Date(W.date+'T15:00:00+08:00'))/86400000);
-    wr.innerHTML=(WA&&WA.err?('<b style="color:var(--warn)">⚠ 仓单自动源: '+WA.err+'，已回退快照</b>　'):(WA?'<b style="color:var(--ok)">⚡自动</b>　':''))+((_wd2>=2&&W.total>0)?'<b style="color:var(--warn)">⚠ 仓单快照已'+_wd2+'天未更新</b>　':'')+'🏷 注册仓单 <b>'+W.total+'</b> 张（'+W.note+'）· '+W.warn+'　<span style="color:var(--faint)">快照 '+W.date+'，DCE厂库标准仓单</span>'; }
+    const _wExp=snapshotExpectedDate();
+    const _wdTD=tradingDaysBetween(W.date,_wExp);   /* n131: 交易日口径；零仓单(total=0)不告警守卫保留（n108c） */
+    wr.innerHTML=(WA&&WA.err?('<b style="color:var(--warn)">⚠ 仓单自动源: '+WA.err+'，已回退快照</b>　'):(WA?'<b style="color:var(--ok)">⚡自动</b>　':''))+((_wdTD>=2&&W.total>0)?'<b style="color:var(--warn)">⚠ 仓单快照未更新至 '+_wExp+'（现 '+W.date+'，落后'+_wdTD+'个交易日）</b>　':'')+'🏷 注册仓单 <b>'+W.total+'</b> 张（'+W.note+'）· '+W.warn+'　<span style="color:var(--faint)">快照 '+W.date+'，DCE厂库标准仓单</span>'; }
     const rk=$('rankSnapTxt');
     if(rk){
       const oi=(S.live&&S.live.oi!=null)?S.live.oi:null;
       const sameC=S.contract===RANKSNAP.contract;   /* n64f修复#3: 占比只在页面合约=快照合约时计算，换月错配时分母失真 */
       const netPct=(oi&&sameC)?((RANKSNAP.netShort/oi)*100).toFixed(1):null;
-      const _rd2=Math.floor((bj() - new Date(RANKSNAP.date+'T15:00:00+08:00'))/86400000);
+      const _rExp=snapshotExpectedDate();
+      const _rdTD=tradingDaysBetween(RANKSNAP.date,_rExp);   /* n131: 兜底快照时效改交易日口径（仅自动源不可用时提示，日期如实显示） */
       const netAbs=Math.abs(RANKSNAP.netShort), netTxt=RANKSNAP.netShort===0?'净仓持平':((RANKSNAP.netShort>0?'净空 +':'净多 -')+netAbs), netCls=RANKSNAP.netShort>0?'var(--dn)':(RANKSNAP.netShort<0?'var(--up)':'var(--faint)');   /* n64p修复: 涨=红/跌=绿主题下净空标绿(--dn)、净多标红(--up)；原--down未定义致净空无色 */
       /* n71: 自动抓取优先——_autoSnap.rank 有值则覆盖 RANKSNAP 展示（带⚡标识），失败回退硬编码快照 */
       const AR=_autoSnap&&_autoSnap.rank?_autoSnap.rank:null;
@@ -6012,7 +6109,7 @@ function bindUI(){
         ?aRhead+'　<b style="color:var(--warn)">⏳ F9 排行待补</b>'
         :aRhead;
       const aRnote=AR?('<b style="color:var(--ok)">⚡'+AR.top+'</b>　'+AR.note):('　'+RANKSNAP.top+'　· '+RANKSNAP.note);
-      rk.innerHTML=(_rd2>=2&&!AR?'<b style="color:var(--warn)">⚠ 排名快照已'+_rd2+'天未更新</b>　':'')
+      rk.innerHTML=(_rdTD>=2&&!AR?'<b style="color:var(--warn)">⚠ 排名自动源不可用，兜底快照已落后'+_rdTD+'个交易日（'+RANKSNAP.date+'）</b>　':'')
         +rankHead+aRnote
         +(_autoSnap&&_autoSnap.rankErr?('　<b style="color:var(--warn)">⚠ 自动抓取: '+_autoSnap.rankErr+'，已回退快照</b>'):'')
         +'　<span style="color:var(--faint)">'+(AR?'东财镜像·大商所口径':'快照 '+RANKSNAP.date+'，交易所排行（F9）')+'</span>';
