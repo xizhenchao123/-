@@ -38,6 +38,7 @@
 <!-- n112: 日线结构锚滞后确认（2026-12-04 午间）——原3日滑动窗单根新收盘K破单调即改判（12-04开盘12-03低点3125>12-02低点3102→当日↓直接翻→），「大周期」一日一翻名不副实；改为d0/d1双窗口滞后确认：当日窗失单调但前窗仍单调→软锚黄牌维持原方向（soft标记+⚠松动），连续两日窗均失单调→才降级中性；用户可见标签「大周期锚」全量改「日线结构锚」（多周期校验里的"大小周期"措辞不动）；纯bars双窗口计算无持久化状态，开盘锁定全天不变 -->
 <!-- n129: 迁移恢复双通道（2026-12-14 周一）——①「从云端恢复」修复新设备缺口：原版本机无 ghBkGist 直接拒绝，换手机/换平台旧备份拿不回；现自动按描述搜索令牌名下的备份 Gist，确认后认领并恢复。②新增「从文件恢复」按钮：jd_backup.json 离线导入（不依赖令牌/网络），导入后立即刷新。只动恢复入口，备份推送/打分/研判链路零改动 -->
 <!-- n131: 黄色⚠误报根治（2026-12-14）——①日线陈旧判据三处重写（n32黄条/n17红块/emRescueKlines备源）：新浪日线接口盘中本就不含今日未收bar（12-14实测jd2702），原「日线末根≠今日」判据让健康数据整个交易时段常驻黄条/红块+备源每60s空转刷console；改判据=「日线落后于最新已收交易日」（prevTradingDayStr会话感知：盘中=上一交易日/收盘后=今日，由5分钟可见日期推出）②新增日线缺口自愈 synthDailyFromM5（fetchAllKlines尾）：新浪日线断供时按已收交易日聚合5分钟补缺口，量闸失真日/单日<20根不合成，日线源恢复后整组替换真实日线③快照时效告警（现货/仓单/排名）改交易日口径：HOLIDAYS提升为全局TRADING_HOLIDAYS，新增isTDay/tradingDaysBetween/snapshotExpectedDate，周一早上不再误报「已2天未更新」，文案改「未更新至X（现Y，落后N个交易日）」；零仓单不告警/自动源优先守卫全部保留。研判打分/一票否决/信号链路零改动 -->
+<!-- n132: 「方向总纲/评级区整块变淡」根治（2026-12-14）——n131漏网同源处：renderStrategyInner 的 nonLive 判定（原注释自称与stalebox同口径）仍用旧「日线末根≠今日」判据，健康盘中整段触发 biasBanner/gradeBanner/stratBody opacity 0.55 +「⚠非实时」角标常驻；改 dailyBehind() 口径（日线真落后于最新已收交易日才降透明度），正常盘中恢复全亮；打分/否决/信号链路零改动 -->
 <!-- n128: 云端备份 HTTP 409 根治（2026-12-14 周一）——实测 GitHub Gist 是「gist 级写锁」：同一 gist 并发 PATCH 必 409（并发写不同文件名同样 409），冲突释放后立即重试即 200。页面备份有 4 个触发源（载入5s首推 / LS变更45s防抖 / 切后台冲刷 / 手动按钮）且同令牌多设备/多标签页会推同一个 gist → 并发写 → 持续 409 → 距上次成功超3天 → 每日弹「云端备份异常提醒」。修复四处：①页面内推送互斥（_ghInFlight/_ghPend，多触发源并发时合并为一次后续推送，消除自撞）；②409 专属退避重试（800/1600/3200/6400ms 共4次），重试耗尽后再读远端核对：若云端已是同一份数据（另一设备/标签页刚写完）视同成功，不误报失败；③内容哈希（ghBkHash，含 _date）——当日数据无变化则跳过写入，从源头减少并发写面；④n114 弹窗逻辑改为「动态验证」：距上次成功超3天或存在错误时先静默自愈一次，成功即不打扰，只在自愈仍失败（401/令牌永久错误，或临时错误且仍超3天无成功）才弹窗——根治「3天没开机就弹异常」误报。备份内容与打分/研判链路完全不动 -->
 <!-- n110: 云端自动备份——_BK_KEYS 全部 localStorage 数据自动静默备份到用户自己的 GitHub secret Gist：新增「☁️ 云端自动备份」设置卡（PAT 只存本机 LS ghBkToken，首次推送自动建 gist、之后 PATCH 同一 gist），触发=载入5s当日未推静默推一次+核心键LS.set后45s防抖推送（LS._hook）+切后台冲刷；恢复=拉gist→confirm→逐键写回→刷新；n91每日导出提醒改为仅在未配置云端时弹出 -->
 <!-- n109: 快照全自动接管（2026-12-01 用户要求「手动操作都改自动、数据每日更新」）——①现货价自动填入：移除「手动值永久尊重」，每日自动价始终覆盖打分卡录入框；②仓单快照自动化：新增 wrsnap.json 数据管线（wr_daily_fetch.js 每日17:30随现货任务推送 TDX F9 仓单日报，note自带近5日序列），页面 fetchWrsnapAuto 优先加载、失败回退硬编码；③排名自动源不变；零仓单不误报「未更新」告警保留 -->
@@ -1510,7 +1511,7 @@ window.__TRAE_PUSH_INLINE__={
 
     <!-- n2: AI 交易策略输出（live/close 双模式均显示，不依赖收盘复盘卡片；底层逻辑复用 renderStrategy，不新增计算规则） -->
     <div class="card ts" id="stratCard">
-      <h3>🤖 AI 交易策略输出 <span class="tag" id="staleBadge" style="display:none;color:#ff8a80;border-color:#e6483d" title="日线数据未含今日且处于盘中：本卡打分/评级/否决为历史口径，非实时信号">⚠ 非实时</span><span class="tag" id="stratTag">--</span><button class="fbtn" id="stratCopy" style="float:right;margin-top:-1px">📋 复制策略</button></h3>
+      <h3>🤖 AI 交易策略输出 <span class="tag" id="staleBadge" style="display:none;color:#ff8a80;border-color:#e6483d" title="日线落后于最新已收交易日且处于盘中：本卡打分/评级/否决为历史口径，非实时信号">⚠ 非实时</span><span class="tag" id="stratTag">--</span><button class="fbtn" id="stratCopy" style="float:right;margin-top:-1px">📋 复制策略</button></h3>
       <div id="stratBody"></div>
     </div>
 
@@ -4856,9 +4857,8 @@ function renderStrategyInner(){
   /* n2: 移除 live 模式拦截，策略输出在 live/close 双模式下均显示 */
   if(!A){ el.innerHTML=''; $('stratTag').textContent='--'; const _bb=$('biasBanner'); if(_bb) _bb.style.display='none'; return; }   /* n27: 无数据时顶部横幅同步隐藏 */
   const gr=A.grade?A.grade.grade:'--';
-  /* n32: 非实时判定（与stalebox同口径）——日线未含今日且盘中 → 评级卡整组降透明度+「非实时」角标 */
-  const _dLastN=S.bars.d.length?bjStr(new Date(S.bars.d[S.bars.d.length-1].t)):null;
-  const nonLive=!!(_dLastN&&_dLastN!==bjStr(bj())&&inSession());
+  /* n132: 非实时判定改 n131 同口径——dailyBehind()=日线落后于最新已收交易日才降透明度；新浪日线盘中本不含今日未收bar，原「≠今日」判据（n131漏网同源处）让方向总纲/评级横幅/策略输出整个交易时段常驻半透明 */
+  const nonLive=!!(dailyBehind()&&inSession());
   const R=(A.rr&&A.rr.entry!=null)?A.rr:((A.grade&&A.grade.rrRef&&A.grade.rrRef.entry!=null)?A.grade.rrRef:null);
   /* ① 行情定性：一票否决 > 连亏纪律 > 日内顺势跟进(n23回测口径) > 盈亏比达标 > 等待触发/不建议 > 观望 */
   let side, sideC, qualNote='';
