@@ -64,12 +64,16 @@ function fmtD(y) { return y.slice(0, 4) + '-' + y.slice(4, 6) + '-' + y.slice(6,
   const auth = { Authorization: 'Bearer ' + c.access_token, 'MCP-Protocol-Version': '2024-11-05' };
   const init = await postJson('/traemcp', { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'wr-daily', version: '1.0' } } }, auth);
   if (init.code !== 200) { console.log('FINAL FETCH_FAILED init HTTP ' + init.code); patrolLog('WR_FETCH_FAILED','init HTTP'); process.exit(4); }
+  /* n127n: TDX 协议要求 session——init 响应头取 mcp-session-id，发 initialized 通知，后续 call 带上（此前漏此步致云端 call HTTP 400 "No valid session ID"） */
+  const sid = init.headers['mcp-session-id'];
+  const h = Object.assign({}, auth, sid ? { 'mcp-session-id': sid } : {});
+  await postJson('/traemcp', { jsonrpc: '2.0', method: 'notifications/initialized' }, h);
 
-  const call = await postJson('/traemcp', { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'tdx_futures_deep_info', arguments: { query: QUERY } } }, auth);
+  const call = await postJson('/traemcp', { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'tdx_futures_deep_info', arguments: { query: QUERY } } }, h);
   if (call.code !== 200) { console.log('FINAL FETCH_FAILED call HTTP ' + call.code + ' body=' + String(call.body).slice(0, 300)); patrolLog('WR_FETCH_FAILED','call HTTP '+call.code); process.exit(4); }   /* n127l: 打 body 前300字符定位 TDX 400 根因 */
   let j; try { j = sseJson(call.body); } catch (e) { console.log('FINAL FETCH_FAILED SSE ' + call.body.slice(0, 200)); patrolLog('WR_FETCH_FAILED','SSE解析'); process.exit(4); }
   const text = j && j.content && j.content[0] && j.content[0].text || '';
-  if (!text || text.indexOf('仓单') < 0) { console.log('FINAL FETCH_FAILED 无仓单数据'); patrolLog('WR_FETCH_FAILED','无仓单数据'); process.exit(4); }
+  if (!text || text.indexOf('仓单') < 0) { console.log('FINAL WR_NO_DATA（TDX 源当前无仓单数据——鸡蛋长期零仓单属常态，线上快照保留不覆盖，视为正常）'); patrolLog('WR_NO_DATA','TDX无仓单数据零仓单常态',{wr:'NO_DATA'}); process.exit(0); }   /* n127p: 降级为正常——防长期零仓单把 workflow 天天染红 */
 
   /* 解析：找最新日期行与总量，取最后5天序列（零仓单也正常保留，源稀疏） */
   const dj = text.indexOf('详细结果:');
