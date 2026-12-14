@@ -3,17 +3,12 @@ name: spot18-daily
 # n127m: ① cron 加密为九时段（北京 17:35~21:50，防 GitHub schedule 跳过/漂移——12-12 三时段全未触发教训）
 #        ② Summary 步骤显式判定 A/B 实际结局，失败→workflow conclusion=failure（不再被 continue-on-error 吞成假绿）
 # n127q: Summary 重写为单引号简化语法（旧版嵌套引号致 bash EOF 语法错）
+# n130: 实测漂移未根治——12-13 九个时段 cron 全部被 GitHub 推迟 14~16 小时（01:18~03:48Z 才陆续执行，「当晚更新」变成次日上午）
+#       改为每 2 小时一次全天候兜底（UTC 00:40 起每 2 小时 = 北京 08:40/10:40/…/06:40），频率换时效；
+#       管线幂等（PARSE_NO_CHANGE / WR_NO_DATA / WR_NO_CHANGE 均不推送），多跑=多检查，绝不强行推无新数据
 on:
   schedule:
-    - cron: '35 9 * * *'
-    - cron: '50 9 * * *'
-    - cron: '10 10 * * *'
-    - cron: '35 10 * * *'
-    - cron: '5 11 * * *'
-    - cron: '50 11 * * *'
-    - cron: '20 12 * * *'
-    - cron: '10 13 * * *'
-    - cron: '50 13 * * *'
+    - cron: '40 */2 * * *'
   workflow_dispatch: {}
 jobs:
   run:
