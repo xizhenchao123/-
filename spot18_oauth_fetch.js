@@ -10,7 +10,10 @@
    用法：node spot18_oauth_fetch.js   （需禁用沙箱联网）
    输出：TOKEN_CACHE_HIT / TOKEN_REFRESH_OK / NEED_INTERACTIVE_AUTH / AUTH_URL_READY /
         AUTH_URL <url> / WROTE_SOURCE <path> / PARSE <line> / PUSH <line> / FINAL <line>
-   退出码：0 成功(推送或无变化) / 2 超时或授权失败 / 4 取数失败 / 5 推送失败 */
+   退出码：0 成功(推送或无变化) / 2 超时或授权失败 / 4 取数失败 / 5 推送失败
+   n134: 取数层网络瞬时故障自动重试（fetchTable 返回 null → 重试，共 3 次，退避 10s/20s）+ postForm/postJson 60s 超时
+        （12-19 Actions #32 实发 tools/call ECONNRESET → FETCH_FAILED exit 4，25 秒即判死）；
+        重试只覆盖取数层，令牌缓存/写回与幂等推送链路不动 */
 const http = require('http');
 const https = require('https');
 const crypto = require('crypto');
@@ -52,6 +55,7 @@ function postForm(host, pathname, obj) {
       let s = ''; r.on('data', (d) => s += d); r.on('end', () => res({ code: r.statusCode, body: s }));
     });
     req.on('error', (e) => res({ code: 0, body: 'ERR ' + e.message }));
+    req.setTimeout(60000, () => req.destroy(new Error('TIMEOUT 60s 无响应')));   /* n134: 防挂起拖垮任务窗口 */
     req.write(body); req.end();
   });
 }
@@ -65,6 +69,7 @@ function postJson(host, pathname, obj, headers) {
       let s = ''; r.on('data', (d) => s += d); r.on('end', () => res({ code: r.statusCode, headers: r.headers, body: s }));
     });
     req.on('error', (e) => res({ code: 0, headers: {}, body: 'ERR ' + e.message }));
+    req.setTimeout(60000, () => req.destroy(new Error('TIMEOUT 60s 无响应')));   /* n134: 防挂起拖垮任务窗口 */
     req.write(body); req.end();
   });
 }
@@ -105,6 +110,18 @@ async function fetchTable(access, query, marker, tag) {
   console.log(tag + ' ' + out);
   console.log('TABLE_LEN ' + text.length);
   return out;
+}
+
+/* n134: 网络瞬时故障重试——12-19 Actions #32 实发 tools/call ECONNRESET 25 秒即判死。
+   每次尝试都是全新 initialize+call 会话（fetchTable 内部自含）；tries 次全 null 才返回 null；
+   令牌只取一次（access 由外部传入），parse/push 幂等链路不动 */
+async function fetchTableRetry(access, query, marker, tag, tries) {
+  for (let i = 1; i <= tries; i++) {
+    const r = await fetchTable(access, query, marker, tag);
+    if (r) return r;
+    if (i < tries) { console.log('RETRY ' + i + '/' + (tries - 1) + ' ' + tag + ' 网络瞬时失败，' + (i * 10) + 's 后重试'); await new Promise((res) => setTimeout(res, i * 10000)); }
+  }
+  return null;
 }
 
 const TOKEN_FILE = path.join(WORK, '.tdx_token.json');
@@ -196,9 +213,9 @@ async function acquireToken() {
   const access = await acquireToken();
   if (!access) { patrolLog('AUTH_FAILED', '令牌链彻底失败（--headless 无人值守）'); console.log('FINAL AUTH_FAILED'); process.exit(2); }
 
-  const src = await fetchTable(access, QUERY, 'f9_commodity_future_spot_price_table', 'WROTE_SOURCE');
+  const src = await fetchTableRetry(access, QUERY, 'f9_commodity_future_spot_price_table', 'WROTE_SOURCE', 3);
   if (!src) { patrolLog('FETCH_FAILED', '取现货价主表失败'); console.log('FINAL FETCH_FAILED'); process.exit(4); }
-  const src2 = await fetchTable(access, QUERY2, 'spot_average_trend', 'WROTE_SOURCE2');
+  const src2 = await fetchTableRetry(access, QUERY2, 'spot_average_trend', 'WROTE_SOURCE2', 3);
   if (!src2) console.log('WARN_BASIS_FETCH_FAILED 基差表未取到 spot_log 基差将留空');
 
   const p = runScript('parse_spot18.js', [src]);
