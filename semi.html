@@ -39,6 +39,7 @@
 <!-- n129: 迁移恢复双通道（2026-12-14 周一）——①「从云端恢复」修复新设备缺口：原版本机无 ghBkGist 直接拒绝，换手机/换平台旧备份拿不回；现自动按描述搜索令牌名下的备份 Gist，确认后认领并恢复。②新增「从文件恢复」按钮：jd_backup.json 离线导入（不依赖令牌/网络），导入后立即刷新。只动恢复入口，备份推送/打分/研判链路零改动 -->
 <!-- n131: 黄色⚠误报根治（2026-12-14）——①日线陈旧判据三处重写（n32黄条/n17红块/emRescueKlines备源）：新浪日线接口盘中本就不含今日未收bar（12-14实测jd2702），原「日线末根≠今日」判据让健康数据整个交易时段常驻黄条/红块+备源每60s空转刷console；改判据=「日线落后于最新已收交易日」（prevTradingDayStr会话感知：盘中=上一交易日/收盘后=今日，由5分钟可见日期推出）②新增日线缺口自愈 synthDailyFromM5（fetchAllKlines尾）：新浪日线断供时按已收交易日聚合5分钟补缺口，量闸失真日/单日<20根不合成，日线源恢复后整组替换真实日线③快照时效告警（现货/仓单/排名）改交易日口径：HOLIDAYS提升为全局TRADING_HOLIDAYS，新增isTDay/tradingDaysBetween/snapshotExpectedDate，周一早上不再误报「已2天未更新」，文案改「未更新至X（现Y，落后N个交易日）」；零仓单不告警/自动源优先守卫全部保留。研判打分/一票否决/信号链路零改动 -->
 <!-- n132: 「方向总纲/评级区整块变淡」根治（2026-12-14）——n131漏网同源处：renderStrategyInner 的 nonLive 判定（原注释自称与stalebox同口径）仍用旧「日线末根≠今日」判据，健康盘中整段触发 biasBanner/gradeBanner/stratBody opacity 0.55 +「⚠非实时」角标常驻；改 dailyBehind() 口径（日线真落后于最新已收交易日才降透明度），正常盘中恢复全亮；打分/否决/信号链路零改动 -->
+<!-- n134: 假突破事件跨日日期标注（2026-12-19）——detectFalseBreak 近50根窗口早盘溢出到上一交易日尾盘，昨日事件曾被当今日显示（12-17 实测「诱多@14:35」实为 12-16 尾盘）且计入当日否决计数；本次仅文案层：新增 fmtTD（当日=HH:MM、非当日=MM-DD HH:MM）用于鹰眼异动行/否决②文案/风险卡fbTxt/分方向否决文案，计数与否决判定零改动；「否决计数是否限当日」口径变更列为待批建议不擅动 -->
 <!-- n128: 云端备份 HTTP 409 根治（2026-12-14 周一）——实测 GitHub Gist 是「gist 级写锁」：同一 gist 并发 PATCH 必 409（并发写不同文件名同样 409），冲突释放后立即重试即 200。页面备份有 4 个触发源（载入5s首推 / LS变更45s防抖 / 切后台冲刷 / 手动按钮）且同令牌多设备/多标签页会推同一个 gist → 并发写 → 持续 409 → 距上次成功超3天 → 每日弹「云端备份异常提醒」。修复四处：①页面内推送互斥（_ghInFlight/_ghPend，多触发源并发时合并为一次后续推送，消除自撞）；②409 专属退避重试（800/1600/3200/6400ms 共4次），重试耗尽后再读远端核对：若云端已是同一份数据（另一设备/标签页刚写完）视同成功，不误报失败；③内容哈希（ghBkHash，含 _date）——当日数据无变化则跳过写入，从源头减少并发写面；④n114 弹窗逻辑改为「动态验证」：距上次成功超3天或存在错误时先静默自愈一次，成功即不打扰，只在自愈仍失败（401/令牌永久错误，或临时错误且仍超3天无成功）才弹窗——根治「3天没开机就弹异常」误报。备份内容与打分/研判链路完全不动 -->
 <!-- n110: 云端自动备份——_BK_KEYS 全部 localStorage 数据自动静默备份到用户自己的 GitHub secret Gist：新增「☁️ 云端自动备份」设置卡（PAT 只存本机 LS ghBkToken，首次推送自动建 gist、之后 PATCH 同一 gist），触发=载入5s当日未推静默推一次+核心键LS.set后45s防抖推送（LS._hook）+切后台冲刷；恢复=拉gist→confirm→逐键写回→刷新；n91每日导出提醒改为仅在未配置云端时弹出 -->
 <!-- n109: 快照全自动接管（2026-12-01 用户要求「手动操作都改自动、数据每日更新」）——①现货价自动填入：移除「手动值永久尊重」，每日自动价始终覆盖打分卡录入框；②仓单快照自动化：新增 wrsnap.json 数据管线（wr_daily_fetch.js 每日17:30随现货任务推送 TDX F9 仓单日报，note自带近5日序列），页面 fetchWrsnapAuto 优先加载、失败回退硬编码；③排名自动源不变；零仓单不误报「未更新」告警保留 -->
@@ -1700,6 +1701,8 @@ const fmtN = v => {
   return String(Math.round(n));
 };
 const fmtT = ms => { const d=new Date(ms); return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); };
+/* n134: 假突破事件时间带日期——detectFalseBreak 近50根窗口早盘会溢出到上一交易日尾盘（12-17 实测：12-16 14:35 事件被显示成今日）。当日=HH:MM，非当日=MM-DD HH:MM；仅文案层，计数/否决判定零改动 */
+const fmtTD = ms => { const d=new Date(ms), t=bjStr(d); return t===bjStr(bj()) ? fmtT(ms) : t.slice(5)+' '+fmtT(ms); };
 const fmtDT = ms => { const d=new Date(ms); return (d.getMonth()+1)+'/'+d.getDate()+' '+fmtT(ms); };
 
 /* ---------------- 北京时间 ---------------- */
@@ -3119,7 +3122,7 @@ function eagleEye(m5, live, A){
   if(oiFlag) anomalyE.push(oiFlag+'（当日仓差 '+(oiPct>0?'+':'')+oiPct.toFixed(1)+'%，超出近15日常态上限'+oiThr.toFixed(1)+'%）');
   if(enr) anomalyE.push('量大价不动（'+fmtT(enrs[enrs.length-1].b.t)+' '+zName+'≥'+(prof?'3.5':'3')+'且量比≥'+(prof?'1.8':'—')+'×但振幅≤0.5×ATR，力量衰竭）');
   if(openShock) anomalyE.push('开盘巨量冲击（'+zName+'='+openShock.z.toFixed(1)+'，波幅≥1.8×ATR）');
-  if(A.falseBreaks.length) anomalyE.push('假突破/诱多诱空 ×'+A.falseBreaks.length+'（'+A.falseBreaks.slice(-2).map(f=>fmtT(f.t)).join('、')+'）');
+  if(A.falseBreaks.length) anomalyE.push('假突破/诱多诱空 ×'+A.falseBreaks.length+'（'+A.falseBreaks.slice(-2).map(f=>fmtTD(f.t)).join('、')+'）');
   const anomaly=anomalyE.length>0;
   /* 一票否决：①剧烈放量砸/拉（含开盘冲击）②假突破 ③量大价不动 */
   const vetoes=[];
@@ -3130,7 +3133,7 @@ function eagleEye(m5, live, A){
     vetoes.push('① 突发大额资金冲击——开盘巨量'+(openShock.dir==='拉'?'拉盘':'砸盘')+'（'+zName+'='+openShock.z.toFixed(1)+'，波幅≥1.8×ATR）');
   }
   if(A.falseBreaks.length>=2){ /* n90：单次假突破仅列观察级（上方anomalyE），≥2次才否决——震荡日×1即否决会系统性建议观望 */
-    vetoes.push('② 假突破（诱多/诱空）≥2次——价格短暂突破支撑/压力、量能不配合、快速收回区间，×'+A.falseBreaks.length+'次（5分钟K线时间：'+A.falseBreaks.map(f=>f.type+'@'+fmtT(f.t)).join('、')+'）'); /* m4 增加具体发生时间，方便定位盘面 */
+    vetoes.push('② 假突破（诱多/诱空）≥2次——价格短暂突破支撑/压力、量能不配合、快速收回区间，×'+A.falseBreaks.length+'次（5分钟K线时间：'+A.falseBreaks.map(f=>f.type+'@'+fmtTD(f.t)).join('、')+'）'); /* m4 增加具体发生时间，方便定位盘面 */
   }
   if(enr){
     vetoes.push('③ 量价背离——大量成交价格走不动（'+fmtT(enrs[enrs.length-1].b.t)+' '+zName+'≥'+(prof?'3.5':'3')+(prof?'且量比≥1.8×':'')+'但振幅≤0.5×ATR，努力与结果背离）');
@@ -3253,7 +3256,7 @@ function analyze(){
     const fbS=(A.falseBreaks||[]).filter(x=>x.type==='诱空假突破');
     A.fbL=fbL.length; A.fbS=fbS.length;
     if(A.falseBreaks.length){
-      const fbTxt=A.falseBreaks.map(x=>x.type+'@'+fmtT(x.t)).join('、');
+      const fbTxt=A.falseBreaks.map(x=>x.type+'@'+fmtTD(x.t)).join('、');
       const parts=[]; if(fbL.length) parts.push('诱多假突破×'+fbL.length); if(fbS.length) parts.push('诱空假突破×'+fbS.length);
       push('假突破', 6, '近50根5分钟出现'+fbTxt+'（'+parts.join('、')+'，level='+A.falseBreaks.map(x=>x.level.toFixed(0)).join('/')+'）。判定规则（n62全透明）：盘中刺破关键位≥1点+量能z<1.2（缩量）+随后4根5m收盘未站稳外侧');
       if(A.falseBreaks.length>=3) push('连续假突破', 3, '假突破已达'+A.falseBreaks.length+'次（'+fbTxt+'）：突破节奏被反复收割，趋势可靠性下降');
@@ -3290,8 +3293,8 @@ function analyze(){
   /* ---- 一票否决 ---- */
   A.veto=[];
   const egv=A.eagle;
-  if(A.fbL>=2) A.veto.push('出现诱多假突破×'+A.fbL+'（向上假信号，5分钟K线@'+(A.falseBreaks||[]).filter(x=>x.type==='诱多假突破').map(x=>fmtT(x.t)).join('、')+'）'); /* n90：×1→≥2 */
-  if(A.fbS>=2) A.veto.push('出现诱空假突破×'+A.fbS+'（向下假信号，5分钟K线@'+(A.falseBreaks||[]).filter(x=>x.type==='诱空假突破').map(x=>fmtT(x.t)).join('、')+'）'); /* n90：×1→≥2 */
+  if(A.fbL>=2) A.veto.push('出现诱多假突破×'+A.fbL+'（向上假信号，5分钟K线@'+(A.falseBreaks||[]).filter(x=>x.type==='诱多假突破').map(x=>fmtTD(x.t)).join('、')+'）'); /* n90：×1→≥2 */
+  if(A.fbS>=2) A.veto.push('出现诱空假突破×'+A.fbS+'（向下假信号，5分钟K线@'+(A.falseBreaks||[]).filter(x=>x.type==='诱空假突破').map(x=>fmtTD(x.t)).join('、')+'）'); /* n90：×1→≥2 */
   if((A.falseBreaks||[]).length>=3) A.veto.push('多次连续假突破（共'+A.falseBreaks.length+'次）：突破节奏被反复收割'); /* n90：合计≥3兜底保留（分方向<2但合计≥3仍否决） */
   if(egv&&egv.ok&&egv.enr) A.veto.push('量价背离：大量成交价格走不动（努力-结果失效）');
   if((A.wy||{}).noResN>=2) A.veto.push('放量与价格结果完全背离（努力-结果失效）：近24根'+A.wy.noResN+'次大量滞涨');
