@@ -41,6 +41,7 @@
 <!-- n132: 「方向总纲/评级区整块变淡」根治（2026-12-14）——n131漏网同源处：renderStrategyInner 的 nonLive 判定（原注释自称与stalebox同口径）仍用旧「日线末根≠今日」判据，健康盘中整段触发 biasBanner/gradeBanner/stratBody opacity 0.55 +「⚠非实时」角标常驻；改 dailyBehind() 口径（日线真落后于最新已收交易日才降透明度），正常盘中恢复全亮；打分/否决/信号链路零改动 -->
 <!-- n134: 假突破事件跨日日期标注（2026-12-19）——detectFalseBreak 近50根窗口早盘溢出到上一交易日尾盘，昨日事件曾被当今日显示（12-17 实测「诱多@14:35」实为 12-16 尾盘）且计入当日否决计数；本次仅文案层：新增 fmtTD（当日=HH:MM、非当日=MM-DD HH:MM）用于鹰眼异动行/否决②文案/风险卡fbTxt/分方向否决文案，计数与否决判定零改动；「否决计数是否限当日」口径变更列为待批建议不擅动 -->
 <!-- n135: 否决计数限当日（2026-12-19，口径变更经用户批准）——detectFalseBreak 近50根窗口溢出到上一交易日尾盘的事件不再计入今日一票否决：分方向否决（诱多/诱空×≥2）与连续假突破兜底（合计≥3）均按北京时间当日过滤（fbLT/fbST/fbAllT），否决文案计数与所列时点同步限当日；异动风险扣分层维持全量事件+fmtTD日期标注不变（诚实展示、权重固定）；A.fbL/A.fbS 全量计数与打分链路零改动 -->
+<!-- n136: 傅海棠观察层·五句金律侧栏卡（2026-12-21，用户批准落地）——盘面/研判Tab新增「大行情金律」卡（class tm tj，n65教训：不放设置Tab）：五句金律逐条纯展示判定（低价格=现货vs市场盈亏参考3.40[12-07新浪行业口径静态常量]、低库存=注册仓单total==0代理△、负利润=现货−3.40、需求好=季节静态标签手动季度维护、高价差=|期现基差|>300点）+命中计数x/5+斤蛋盈亏标尺（3.0~4.6元/斤横条：盈亏参考3.40/模型成本[n105 eggCostOverride口径复用]/现货位置三点标注）；数据源全复用 F9现货avg/仓单wrsnap/S.live价，renderBasisSnap末尾同频重绘（typeof+try守卫，失败静默）；蛋鸡苗价/淘汰鸡价/玉米豆粕稳定源待接（renderFuLaws头注释留观察层接口，人工录入卡fCull/fFeed已有输入框）；打分/一票否决/信号链路零改动 -->
 <!-- n128: 云端备份 HTTP 409 根治（2026-12-14 周一）——实测 GitHub Gist 是「gist 级写锁」：同一 gist 并发 PATCH 必 409（并发写不同文件名同样 409），冲突释放后立即重试即 200。页面备份有 4 个触发源（载入5s首推 / LS变更45s防抖 / 切后台冲刷 / 手动按钮）且同令牌多设备/多标签页会推同一个 gist → 并发写 → 持续 409 → 距上次成功超3天 → 每日弹「云端备份异常提醒」。修复四处：①页面内推送互斥（_ghInFlight/_ghPend，多触发源并发时合并为一次后续推送，消除自撞）；②409 专属退避重试（800/1600/3200/6400ms 共4次），重试耗尽后再读远端核对：若云端已是同一份数据（另一设备/标签页刚写完）视同成功，不误报失败；③内容哈希（ghBkHash，含 _date）——当日数据无变化则跳过写入，从源头减少并发写面；④n114 弹窗逻辑改为「动态验证」：距上次成功超3天或存在错误时先静默自愈一次，成功即不打扰，只在自愈仍失败（401/令牌永久错误，或临时错误且仍超3天无成功）才弹窗——根治「3天没开机就弹异常」误报。备份内容与打分/研判链路完全不动 -->
 <!-- n110: 云端自动备份——_BK_KEYS 全部 localStorage 数据自动静默备份到用户自己的 GitHub secret Gist：新增「☁️ 云端自动备份」设置卡（PAT 只存本机 LS ghBkToken，首次推送自动建 gist、之后 PATCH 同一 gist），触发=载入5s当日未推静默推一次+核心键LS.set后45s防抖推送（LS._hook）+切后台冲刷；恢复=拉gist→confirm→逐键写回→刷新；n91每日导出提醒改为仅在未配置云端时弹出 -->
 <!-- n109: 快照全自动接管（2026-12-01 用户要求「手动操作都改自动、数据每日更新」）——①现货价自动填入：移除「手动值永久尊重」，每日自动价始终覆盖打分卡录入框；②仓单快照自动化：新增 wrsnap.json 数据管线（wr_daily_fetch.js 每日17:30随现货任务推送 TDX F9 仓单日报，note自带近5日序列），页面 fetchWrsnapAuto 优先加载、失败回退硬编码；③排名自动源不变；零仓单不误报「未更新」告警保留 -->
@@ -1414,6 +1415,12 @@ window.__TRAE_PUSH_INLINE__={
         </div>
         <div id="entryStatusTxt" style="font-size:12px;line-height:1.7;margin-top:6px">填入触发/止损/目标（或点 ⚡建议），价位线 ▲进/✕损/◎ 同步画上K线图。</div>
       </div>
+    </div>
+
+    <!-- n136: 傅海棠五句金律观察卡——纯展示背景板（低价格/低库存/负利润/需求好/高价差），数据复用现货/仓单/基差自动源，判定不进打分/否决 -->
+    <div class="card tm tj" id="fuCard">
+      <h3>大行情金律 <span class="tag">傅海棠五条 · 观察层</span></h3>
+      <div id="fuLawsBox" style="font-size:12px;line-height:1.8;color:var(--dim)">快照未载入</div>
     </div>
 
     <div class="card tj">
@@ -6123,6 +6130,56 @@ function bindUI(){
         +(_autoSnap&&_autoSnap.rankErr?('　<b style="color:var(--warn)">⚠ 自动抓取: '+_autoSnap.rankErr+'，已回退快照</b>'):'')
         +'　<span style="color:var(--faint)">'+(AR?'东财镜像·大商所口径':'快照 '+RANKSNAP.date+'，交易所排行（F9）')+'</span>';
     }
+    if(typeof renderFuLaws==='function'){ try{ renderFuLaws(); }catch(e){} }   /* n136: 金律观察卡随基差快照同频重绘（纯展示，失败静默不影响主链路） */
+  }
+  /* n136: 傅海棠五句金律观察卡渲染——纯展示判定（低价格/低库存/负利润/需求好/高价差），数据全复用页面已有源（F9现货avg/仓单wrsnap/S.live价），
+     不进打分/一票否决/信号链路。观察层待接稳定源（接口预留）：蛋鸡苗价（补栏积极度↔远月供给）、淘汰鸡价（淘汰出清节奏↔近月供给）、
+     玉米/豆粕现货（成本线动态化替代静态盈亏参考3.40）——人工录入卡 fCull/fFeed 已有输入框可先人工读数过渡 */
+  function renderFuLaws(){
+    const box=document.getElementById('fuLawsBox'); if(!box) return;
+    const F9=_autoSnap&&_autoSnap.f9?_autoSnap.f9:null;
+    const AS=(_autoSnap&&_autoSnap.spot&&(!_autoSnap.spot.date||!F9||_autoSnap.spot.date>=F9.date))?_autoSnap.spot:null;   /* 与 renderBasisSnap 同构取值（AS/F9/BASISSNAP 三级回退），不动原函数 */
+    const spot=AS?AS.val:(F9?F9.spot:BASISSNAP.spot);
+    const spotDt=AS?AS.date:(F9?F9.date:BASISSNAP.date);
+    const BE_REF=3.40;   /* 市场盈亏参考线：12-07 新浪行业文章当期口径（静态常量，季度复核） */
+    const _ov=LS.get('eggCostOverride',null);
+    const MODEL=(_ov&&_ov>3&&_ov<6)?+_ov:3.90;   /* n105 模型成本线口径复用 */
+    const px=(S.live&&S.live.price!=null)?S.live.price:(S.bars.d.length?S.bars.d[S.bars.d.length-1].c:null);
+    const basis=(px!=null&&px>0&&isFinite(spot))?Math.round(spot*1000-px):null;
+    const WA=window._wrsnapAuto||null;
+    const wrT=(WA&&!WA.err)?WA.total:(WRSNAP&&WRSNAP.total!=null?WRSNAP.total:null);
+    const FU_DEMAND='冬季淡季·蛋品消费弱';   /* 需求季节标签：手动季度维护 */
+    const FU_DEMAND_OK=false;
+    const ok='var(--ok)', wrnc='var(--warn)', faint='var(--faint)';
+    const laws=[
+      {k:'低价格', hit:isFinite(spot)&&spot<BE_REF, note:isFinite(spot)?('现货 '+spot.toFixed(2)+' vs 盈亏参考 '+BE_REF.toFixed(2)+'（现货高于成本位 '+((spot/BE_REF-1)*100).toFixed(0)+'%，价极点=成本位）'):'现货未载入'},
+      {k:'低库存', hit:false, tri:wrT===0?'△':null, note:wrT!=null?('注册仓单 '+wrT+' 张'+(wrT===0?'（零仓单≈交割压力轻，代理指标）':'（有仓单=交割压力在）'))+'；冷库/存栏库存无自动源':'仓单源未载入；冷库/存栏库存无自动源'},
+      {k:'负利润', hit:isFinite(spot)&&(spot-BE_REF)<0, note:isFinite(spot)?('现货−盈亏参考 = '+(spot-BE_REF>=0?'+':'')+(spot-BE_REF).toFixed(2)+' 元/斤'+(spot-MODEL<0?'；模型口径 '+MODEL.toFixed(2)+' 下已微亏':'（模型口径下盈利 '+(spot-MODEL).toFixed(2)+'）')):'现货未载入'},
+      {k:'需求好', hit:FU_DEMAND_OK, note:'季节标签：'+FU_DEMAND+'（手动季度维护，需求暂无自动源）'},
+      {k:'高价差', hit:basis!=null&&Math.abs(basis)>300, note:basis!=null?('期现基差 '+(basis>0?'+':'')+basis+' 点（现货高于期货=期货'+(basis>0?'贴':'升')+'水 '+Math.abs(basis/px*100).toFixed(0)+'%，|基差|>300 记命中）'):'基差待行情载入'}
+    ];
+    const nHit=laws.filter(l=>l.hit).length, nTri=laws.filter(l=>l.tri).length;
+    let h='<div style="font-size:11px;color:'+faint+';margin-bottom:5px">五句金律：低价格·低库存·负利润·需求好·高价差——<b>同时命中</b>才有大行情（观察层判定，不进打分/否决）</div>';
+    h+='<div style="display:flex;flex-wrap:wrap;gap:4px 10px">'+laws.map(m=>{ const mark=m.hit?'✓':(m.tri||'✗'), mc=m.hit?ok:(m.tri?wrnc:faint);
+      return '<div style="min-width:46%;flex:1"><b style="color:'+mc+'">'+mark+' '+m.k+'</b>　<span style="color:'+faint+';font-size:11px">'+m.note+'</span></div>'; }).join('')+'</div>';
+    h+='<div style="margin-top:7px;padding:7px 9px;border:1px solid '+(nHit===5?'var(--gold)':'var(--line)')+';border-radius:8px;background:'+(nHit===5?'rgba(255,196,107,.08)':'transparent')+';font-size:12px;line-height:1.7">'
+      +(nHit===5?'⚡ <b style="color:var(--gold)">五条齐备（'+nHit+'/5）——大行情土壤成立：按傅氏纪律等微观调研证据链闭合再动手</b>'
+                :'<b style="color:var(--dim)">大行情未备（命中 '+nHit+'/5'+(nTri?'，另有 '+nTri+' 项存疑△':'')+'）</b>——「同时命中」未达成，当前按反抽/震荡环境对待，本卡只做背景参考')+'</div>';
+    const SC_LO=3.0, SC_HI=4.6, SPv=v=>((v-SC_LO)/(SC_HI-SC_LO)*100).toFixed(1);   /* 盈亏标尺 3.0~4.6 元/斤 */
+    h+='<div style="margin-top:9px;font-size:11px;color:'+faint+'">斤蛋盈亏标尺（元/斤 · 现货 '+spotDt+'）</div>';
+    h+='<div style="position:relative;height:46px;margin-top:2px">';
+    h+='<div style="position:absolute;left:0;right:0;top:20px;height:8px;background:var(--card2);border:1px solid var(--line);border-radius:4px"></div>';
+    h+='<div style="position:absolute;left:'+SPv(BE_REF)+'%;top:10px;bottom:0;border-left:2px dashed var(--gold)"></div>';
+    h+='<div style="position:absolute;left:'+SPv(BE_REF)+'%;top:0;transform:translateX(-50%);font-size:10px;color:var(--gold);white-space:nowrap">盈亏参考 '+BE_REF.toFixed(2)+'</div>';
+    h+='<div style="position:absolute;left:'+SPv(MODEL)+'%;top:10px;bottom:0;border-left:2px dashed var(--blue)"></div>';
+    h+='<div style="position:absolute;left:'+SPv(MODEL)+'%;bottom:0;transform:translateX(-50%);font-size:10px;color:var(--blue);white-space:nowrap">模型成本 '+MODEL.toFixed(2)+'</div>';
+    if(isFinite(spot)&&spot>=SC_LO&&spot<=SC_HI){
+      h+='<div style="position:absolute;left:'+SPv(spot)+'%;top:16px;width:14px;height:14px;border-radius:50%;background:var(--up);border:2px solid var(--bg);transform:translateX(-50%);z-index:2"></div>';
+      h+='<div style="position:absolute;left:'+SPv(spot)+'%;top:-1px;transform:translateX(-50%);font-size:10px;color:var(--up);font-weight:700;white-space:nowrap">现货 '+spot.toFixed(2)+'</div>';
+    }
+    h+='</div>';
+    h+='<div style="font-size:10px;color:'+faint+';margin-top:5px;line-height:1.6">盈亏参考 3.40=12-07 新浪行业文章当期口径（静态常量季度复核）；模型成本 '+MODEL.toFixed(2)+'=n105 料蛋比口径（LS eggCostOverride 可覆盖）。苗价/淘鸡价/玉米豆粕自动源待接（观察层接口预留）。</div>';
+    box.innerHTML=h;
   }
   renderBasisSnap();
   renderPlan();   /* n64q: 预案档位随快照渲染 */
