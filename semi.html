@@ -5523,7 +5523,7 @@ function accumulateCase(){
                 vt:(S.A&&S.A.veto&&S.A.veto.length)?S.A.veto.length:0}); /* k2-6 配套：当年综合得分/机会评级/一票否决 */
 }
 /* JD0主连日线缓存 → 案例库"次日走势"参考（真实数据计算，缺失则不显示，绝不编造） */
-let _jd0Map=null, _jd0Tried=false;
+  let _jd0Map=null, _jd0Tried=false, _jd0Retry=null;
 async function ensureJD0Daily(){
   if(_jd0Tried) return _jd0Map;
   _jd0Tried=true;
@@ -5536,7 +5536,10 @@ async function ensureJD0Daily(){
       if(bs[i].c>0) map.set(bjStr(new Date(bs[i].t)), Math.round((bs[i+1].c-bs[i].c)/bs[i].c*1000)/10);
     }
     _jd0Map=map;
-  }catch(e){ _jd0Map=null; }
+  }catch(e){
+    _jd0Map=null;
+    if(!_jd0Retry) _jd0Retry=setTimeout(function(){ _jd0Retry=null; _jd0Tried=false; try{ if(typeof fetchCycleJD0==='function') fetchCycleJD0(); }catch(_e){} }, 10*60*1000);   /* n139: 失败10分钟后允许重试并主动重拉（原一次性守卫失败后大周期仪表+案例库次日%整会话缺失） */
+  }
   return _jd0Map;
 }
 /* 收盘模式：当日 vs 历史日线案例的相似度对照（欧氏距离加权） */
@@ -6142,6 +6145,7 @@ function bindUI(){
      无期货数据回退静态盈亏参考 3.40（12-07 新浪行业口径）。
      n138 升级：卡内新增「大周期仪表」（computeCycleGauge 长窗口口径：JD0 250日分位/利润代理20日均值/苗-淘10日趋势）；
      蛋鸡苗价/淘汰鸡价已接云端 jd_cloud_feed 包 cull 自动源（cvonet 蛋鸡日报，jd_cloud_fetch.py v17.31 每日抓取累积 cullHist） */
+  /* n139: 全面审查修复四件+观察提示两件（2026-12-21）——①金律卡成本回退统一 override/3.90（原回退 3.40 与利润窗口 3.90 口径矛盾，现货同一数值两卡利润符号可相反；3.40 保留为标尺行业参考对照线）②fetchCullSnap 失败 10 分钟低频重试（原失败整会话不再拉取）③JD0 日线失败 10 分钟后允许重试并主动触发重拉（原 _jd0Tried 一次性守卫失败后仪表+案例库次日%整会话缺失）④feedAutoCache 校验 cC/cM 序列缺失视为无效重新拉取（n138 前旧缓存命中会让大周期仪表沉默缺失最长 6h）⑤大周期仪表缺数据显示「待数据就绪」提示不再整块静默消失 ⑥「低库存」注记社会库存无自动源、五条齐备提示不会因本项触发。打分/一票否决/信号链路零改动 */
   function renderFuLaws(){
     const box=document.getElementById('fuLawsBox'); if(!box) return;
     const F9=_autoSnap&&_autoSnap.f9?_autoSnap.f9:null;
@@ -6150,7 +6154,8 @@ function bindUI(){
     const spotDt=AS?AS.date:(F9?F9.date:BASISSNAP.date);
     const BE_REF=3.40;   /* 静态盈亏参考：12-07 新浪行业文章当期口径（对照线保留） */
     const dyn=(window._feedAuto&&!window._feedAuto.err&&window._feedAuto.dynCost>2&&window._feedAuto.dynCost<6)?window._feedAuto:null;
-    const COST=dyn?dyn.dynCost:BE_REF;   /* n137: 成本主线（动态优先） */
+    const _ovC=(function(){ var _ov=LS.get('eggCostOverride',null); return (_ov&&_ov>3&&_ov<6)?+_ov:3.90; })();
+    const COST=dyn?dyn.dynCost:_ovC;   /* n139: fallback 统一 override/3.90（与利润窗口 _eggc 同链，原 3.40 口径矛盾）；3.40 保留为标尺行业参考对照线 */
     const px=(S.live&&S.live.price!=null)?S.live.price:(S.bars.d.length?S.bars.d[S.bars.d.length-1].c:null);
     const basis=(px!=null&&px>0&&isFinite(spot))?Math.round(spot*1000-px):null;
     const WA=window._wrsnapAuto||null;
@@ -6158,10 +6163,10 @@ function bindUI(){
     const FU_DEMAND='冬季淡季·蛋品消费弱';   /* 需求季节标签：手动季度维护 */
     const FU_DEMAND_OK=false;
     const ok='var(--ok)', wrnc='var(--warn)', faint='var(--faint)';
-    const costSrc=dyn?('动态饲料期货口径：锚3.90+C0 '+dyn.corn+'/M0 '+dyn.soy+' 增量（校准 '+dyn.baseD+'）'):('静态盈亏参考 '+BE_REF.toFixed(2)+'（12-07 行业口径，期货数据未载入）');
+    const costSrc=dyn?('动态饲料期货口径：锚3.90+C0 '+dyn.corn+'/M0 '+dyn.soy+' 增量（校准 '+dyn.baseD+'）'):('模型成本锚 '+COST.toFixed(2)+'（n105 口径，期货数据未载入回退；行业参考 3.40 仅作标尺对照）');
     const laws=[
       {k:'低价格', hit:isFinite(spot)&&spot<COST, note:isFinite(spot)?('现货 '+spot.toFixed(2)+' vs 成本主线 '+COST.toFixed(2)+'（现货高于成本位 '+((spot/COST-1)*100).toFixed(0)+'%，价极点=成本位）'):'现货未载入'},
-      {k:'低库存', hit:false, tri:wrT===0?'△':null, note:wrT!=null?('注册仓单 '+wrT+' 张'+(wrT===0?'（零仓单≈交割压力轻，代理指标）':'（有仓单=交割压力在）'))+'；冷库/存栏库存无自动源':'仓单源未载入；冷库/存栏库存无自动源'},
+      {k:'低库存', hit:false, tri:wrT===0?'△':null, note:wrT!=null?('注册仓单 '+wrT+' 张'+(wrT===0?'（零仓单≈交割压力轻，代理指标）':'（有仓单=交割压力在）'))+'；社会库存/冷库/存栏无自动源，本项仅仓单代理——五条齐备的金色提示不会因本项触发':'仓单源未载入；社会库存/冷库/存栏无自动源'},
       {k:'负利润', hit:isFinite(spot)&&(spot-COST)<0, note:isFinite(spot)?('现货−成本主线 = '+(spot-COST>=0?'+':'')+(spot-COST).toFixed(2)+' 元/斤（'+costSrc+'）'):'现货未载入'},
       {k:'需求好', hit:FU_DEMAND_OK, note:'季节标签：'+FU_DEMAND+'（手动季度维护，需求暂无自动源）'},
       {k:'高价差', hit:basis!=null&&Math.abs(basis)>300, note:basis!=null?('期现基差 '+(basis>0?'+':'')+basis+' 点（现货高于期货=期货'+(basis>0?'贴':'升')+'水 '+Math.abs(basis/px*100).toFixed(0)+'%，|基差|>300 记命中）'):'基差待行情载入'}
@@ -6182,15 +6187,16 @@ function bindUI(){
       h+='<div style="position:absolute;left:'+SPv(BE_REF)+'%;top:0;transform:translateX(-50%);font-size:10px;color:var(--gold);white-space:nowrap">行业参考 '+BE_REF.toFixed(2)+'</div>';
     }
     h+='<div style="position:absolute;left:'+SPv(COST)+'%;top:10px;bottom:0;border-left:2px dashed var(--blue)"></div>';
-    h+='<div style="position:absolute;left:'+SPv(COST)+'%;bottom:0;transform:translateX(-50%);font-size:10px;color:var(--blue);white-space:nowrap">'+(dyn?'动态成本 ':'盈亏参考 ')+COST.toFixed(2)+'</div>';
+    h+='<div style="position:absolute;left:'+SPv(COST)+'%;bottom:0;transform:translateX(-50%);font-size:10px;color:var(--blue);white-space:nowrap">'+(dyn?'动态成本 ':'模型成本 ')+COST.toFixed(2)+'</div>';
     if(isFinite(spot)&&spot>=SC_LO&&spot<=SC_HI){
       h+='<div style="position:absolute;left:'+SPv(spot)+'%;top:16px;width:14px;height:14px;border-radius:50%;background:var(--up);border:2px solid var(--bg);transform:translateX(-50%);z-index:2"></div>';
       h+='<div style="position:absolute;left:'+SPv(spot)+'%;top:-1px;transform:translateX(-50%);font-size:10px;color:var(--up);font-weight:700;white-space:nowrap">现货 '+spot.toFixed(2)+'</div>';
     }
     h+='</div>';
-    h+='<div style="font-size:10px;color:'+faint+';margin-top:5px;line-height:1.6">'+(dyn?('成本主线=饲料期货动态口径（n105 锚 3.90 + C0 '+dyn.corn+' / M0 '+dyn.soy+' 增量，校准日 '+dyn.baseD+'；期货盘面口径，数据 '+dyn.cornD+'）'):'成本主线=静态盈亏参考 3.40（12-07 行业口径；饲料期货数据未载入时回退）。')+'苗价/淘鸡价已接云端 jd_cloud_feed 包 cull 自动源（现代畜牧网蛋鸡日报，v17.31 管线每日更新），fCull 自动填入。</div>';
+    h+='<div style="font-size:10px;color:'+faint+';margin-top:5px;line-height:1.6">'+(dyn?('成本主线=饲料期货动态口径（n105 锚 3.90 + C0 '+dyn.corn+' / M0 '+dyn.soy+' 增量，校准日 '+dyn.baseD+'；期货盘面口径，数据 '+dyn.cornD+'）'):'成本主线=模型成本锚 3.90（n105 口径，饲料期货数据未载入时回退；行业参考 3.40 仅作标尺对照线）。')+'苗价/淘鸡价已接云端 jd_cloud_feed 包 cull 自动源（现代畜牧网蛋鸡日报，v17.31 管线每日更新），fCull 自动填入。</div>';
     const cyc=computeCycleGauge();   /* n138: 大周期仪表区（JD0/C0/M0/cullHist 序列就绪才渲染，纯展示） */
     if(cyc) h+=cycleGaugeHtml(cyc);
+    else h+='<div style="margin-top:10px;border-top:1px dashed var(--line);padding-top:8px;font-size:11px;color:'+faint+'">⏳ 大周期仪表待数据就绪：需 JD0/玉米/豆粕日线序列≥60根（行情自动源载入后出现；源被拦或断网时不显示，刷新可重试）</div>';   /* n139: 缺数据不再整块静默消失 */
     box.innerHTML=h;
   }
   /* n137: 饲料成本全自动——新浪主力连续 C0(玉米)/M0(豆粕) 日线（页面 jsonp 基建+JD0 同款写法，CSP script-src 白名单已含 stock2.finance.sina.com.cn）。
@@ -6200,7 +6206,7 @@ function bindUI(){
   async function fetchFeedAuto(){
     let cached=null;
     try{ cached=JSON.parse(sessionStorage.getItem('feedAutoCache')||'null'); }catch(e){}
-    if(cached&&cached.dynCost>2&&cached.dynCost<6&&Date.now()-(cached.at||0)<6*3600e3){
+    if(cached&&cached.dynCost>2&&cached.dynCost<6&&cached.cC&&cached.cM&&Date.now()-(cached.at||0)<6*3600e3){   /* n139: 校验 cC/cM 序列——n138 前旧缓存命中会让 _feedBars.C=null、大周期仪表沉默缺失最长 6h，现视为无效重新拉取 */
       window._feedAuto=cached;
       const _pr=s=>s?s.split(',').map(x=>{const p=x.split('@');return{d:p[0],c:+p[1]};}):null;   /* n138: 缓存重建利润回溯序列 */
       window._feedBars={C:_pr(cached.cC),M:_pr(cached.cM),baseC:cached.baseC,baseM:cached.baseM};
@@ -6292,8 +6298,9 @@ function bindUI(){
     try{ await ensureJD0Daily(); }catch(e){}
     if(window._jd0Bars&&window._jd0Bars.length>30) renderBasisSnap();
   }
-  let _cullAt=0;
+  let _cullAt=0, _cullRetry=null;
   async function fetchCullSnap(){   /* n138b: 淘鸡/苗价自动源=jd_cloud_feed.json 包 cull/cullHist 字段（云端 v17.31 管线每日抓 cvonet 蛋鸡日报，1h 缓存，spot18 同款模式；PAT 无 workflow scope 改不了 workflow 文件，故并入本就提交的 OUT 包而非独立 cullsnap.json） */
+    if(_cullRetry){ clearTimeout(_cullRetry); _cullRetry=null; }   /* n139: 进入即清重试计时器，防失败重试成功后残留 */
     try{
       if(Date.now()-_cullAt<3600000) return;
       const r=await fetch('jd_cloud_feed.json?v='+Date.now(),{cache:'no-store'});
@@ -6302,7 +6309,7 @@ function bindUI(){
       if(!j||!j.cull||!j.cull.date||!(j.cull.cullF>0)) throw new Error('cull 字段无效');
       window._cullSnap={date:j.cull.date,chickF:j.cull.chickF,cullF:j.cull.cullF,eggF:j.cull.eggF,src:j.cull.src||'',hist:Array.isArray(j.cullHist)?j.cullHist:[]}; _cullAt=Date.now();
       fillCullAuto();
-    }catch(e){ window._cullSnap={err:'jd_cloud_feed.json cull 加载失败: '+e.message}; }
+    }catch(e){ window._cullSnap={err:'jd_cloud_feed.json cull 加载失败: '+e.message}; if(!_cullRetry) _cullRetry=setTimeout(fetchCullSnap,10*60*1000); }   /* n139: 失败10分钟后低频重试（原失败整会话不再拉取，对照 rankTick 降频重试模式） */
     renderBasisSnap();
   }
   function fillCullAuto(){   /* n138: 淘汰鸡价自动填入打分卡 fCull（n109 自动价哲学，可手动改、下次刷新覆盖） */
