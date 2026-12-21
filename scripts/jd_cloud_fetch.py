@@ -7,12 +7,14 @@ jd_cloud_fetch.py — v17.30 云端轻量抓取（GitHub Actions 定时任务专
                  自动回退最近 7 个自然日找有数据的交易日，取最近两个交易日（今日价 + 前值）。
   ② 饲料成本锚   玉米主力连续(C0) + 豆粕主力连续(M0) 最新收盘（10 天新鲜度校验），
                  料价 = 62%玉米 + 28%豆粕 + 10%预混(4.2元/kg)，costPerJin = 料价 × 2.3斤料/斤蛋 ÷ 2。
-  ③ 淘鸡/苗价    (v17.30 n138) 现代畜牧网 cvonet「全国蛋鸡市场价格日报」：列表页标题正则定位最新日报
-                 → 详情页表格解析（蛋鸡苗 元/羽 / 淘汰鸡 元/斤 / 鸡蛋 元/斤 平均价）→ 独立产出
-                 cullsnap.json（hist 历史序列沿用合并，上限 400 条），供 semi.html 大周期仪表+自动填 fCull。
+  ③ 淘鸡/苗价    (v17.31 n138b) 现代畜牧网 cvonet「全国蛋鸡市场价格日报」：列表页标题正则定位最新日报
+                 → 详情页表格解析（蛋鸡苗 元/羽 / 淘汰鸡 元/斤 / 鸡蛋 元/斤 平均价）→ 并入 OUT 包
+                 cull/cullHist 字段（hist 历史序列沿用合并上限 400 条，随包跨 run 累积），
+                 供 semi.html 大周期仪表+自动填 fCull。
 
 输出：仓库根目录 jd_cloud_feed.json ——
-  { "fetchedAt": ..., "spot": {today, yest, auto:{date,prevDate,source,domContract}}, "feed": {...} }
+  { "fetchedAt": ..., "spot": {...}, "feed": {...},
+    "cull": {date, chickF, cullF, eggF, src}, "cullHist": [...400条...] }
 由本 workflow 自提交进仓库；GitHub Pages 线上版在本地 jd_latest.json 缺失时
 fetch 此包，复用页面内 applySpotAuto / applyFeedAuto 自动回填（人工录入优先）。
 
@@ -27,7 +29,6 @@ import time
 import threading
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "jd_cloud_feed.json")
-CULL_OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "cullsnap.json")   # n138
 
 FETCH_TIMEOUT = 60  # 单步取数硬超时（秒），防止接口挂起导致任务卡死
 
@@ -193,32 +194,33 @@ def fetch_cull_chick():
         return None
 
 
-def write_cullsnap(cull):
-    """(v17.30 n138) cullsnap.json 独立产出（semi.html 自动源，spot18/wrsnap 同款模式）。
-    hist 历史序列沿用合并：同日覆盖、异日追加、日期升序、上限 400 条（约 1.5 年）。
-    本轮抓取失败时保留历史序列（好数据绝不抹掉，同 v17.29 原则）。"""
-    old_hist = []
+def merge_cull(out, cull):
+    """(v17.31 n138b) 淘鸡/苗价并入 OUT 包：cull 现值 + cullHist 历史序列。
+    不再单独产出 cullsnap.json——该文件不在 workflow git add 清单内（PAT 无 workflow scope
+    改不了 workflow 文件），并入本就提交的 jd_cloud_feed.json 后零 workflow 改动，
+    hist 随包跨 run 累积。hist 沿用合并：同日覆盖、异日追加、日期升序、上限 400 条（约 1.5 年）；
+    本轮抓取失败时沿用旧包现值+保留历史序列（好数据绝不抹掉，同 v17.29 原则）。"""
+    old = None
     try:
-        with open(CULL_OUT, encoding="utf-8") as f:
-            old_hist = json.load(f).get("hist") or []
+        with open(OUT, encoding="utf-8") as f:
+            old = json.load(f)
     except Exception:
-        pass
-    if not cull:
-        if old_hist:
-            out = {"hist": old_hist[-400:], "note": "本轮抓取失败，保留历史序列",
-                   "fetchedAt": time.strftime("%Y-%m-%dT%H:%M:%S+08:00")}
-            with open(CULL_OUT, "w", encoding="utf-8") as f:
-                json.dump(out, f, ensure_ascii=False)
-            print("↩️ cullsnap 本轮无新数据，保留历史序列", flush=True)
-        return
-    row = {"d": cull["date"], "chickF": cull["chickF"], "cullF": cull["cullF"], "eggF": cull["eggF"]}
-    merged = [h for h in old_hist if h.get("d") != row["d"]] + [row]
-    merged.sort(key=lambda h: h["d"])
-    out = {"date": cull["date"], "chickF": cull["chickF"], "cullF": cull["cullF"], "eggF": cull["eggF"],
-           "src": cull["src"], "hist": merged[-400:], "fetchedAt": time.strftime("%Y-%m-%dT%H:%M:%S+08:00")}
-    with open(CULL_OUT, "w", encoding="utf-8") as f:
-        json.dump(out, f, ensure_ascii=False)
-    print(f"💾 已写入 {CULL_OUT}（hist {len(out['hist'])} 条）", flush=True)
+        old = None
+    hist = (old or {}).get("cullHist") or []
+    if cull:
+        row = {"d": cull["date"], "chickF": cull["chickF"], "cullF": cull["cullF"], "eggF": cull["eggF"]}
+        out["cull"] = {"date": row["d"], "chickF": row["chickF"], "cullF": row["cullF"],
+                       "eggF": row["eggF"], "src": cull["src"]}
+        merged = [h for h in hist if h.get("d") != row["d"]] + [row]
+        merged.sort(key=lambda h: h["d"])
+        out["cullHist"] = merged[-400:]
+        print(f"💾 cull 并入 OUT 包（hist {len(out['cullHist'])} 条）", flush=True)
+    else:
+        oldcull = (old or {}).get("cull")
+        if isinstance(oldcull, dict) and oldcull.get("cullF"):
+            out["cull"] = oldcull
+            print(f"   ↩️ 淘鸡/苗价本轮抓取失败，沿用旧包现值（{oldcull.get('date', '?')}）", flush=True)
+        out["cullHist"] = hist
 
 
 def spot_cloud(spot):
@@ -247,8 +249,7 @@ def main():
             chgTxt = f"{chg:+.1f}%"
         print(f"   🥚 现货价 {spot['spotPrice']} 元/500kg（{spot['date']}，较前日 {chgTxt}）", flush=True)
     feed = fetch_feed_cost()
-    cull = fetch_cull_chick()   # v17.30 n138
-    write_cullsnap(cull)
+    cull = fetch_cull_chick()   # v17.31 n138b
 
     if not spot and not feed:
         print("❌ 现货与饲料双双失败，放弃本次更新（线上保留旧包）", flush=True)
@@ -280,6 +281,8 @@ def main():
             if isinstance(old_feed, dict) and old_feed.get("costPerJin"):
                 out["feed"] = old_feed
                 print(f"   ↩️ 饲料本轮抓取失败，沿用旧包饲料锚（{old_feed.get('date', '?')}）", flush=True)
+
+    merge_cull(out, cull)   # v17.31 n138b: 淘鸡/苗价并入包（cull 现值 + cullHist 历史序列）
 
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False)
