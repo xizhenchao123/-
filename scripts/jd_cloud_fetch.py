@@ -1,12 +1,15 @@
 # -*- coding: utf-8 -*-
 """
-jd_cloud_fetch.py — v17.28 云端轻量抓取（GitHub Actions 定时任务专用）
+jd_cloud_fetch.py — v17.30 云端轻量抓取（GitHub Actions 定时任务专用）
 =====================================================================
-只抓两样（~1KB 轻量包，不含K线——页面K线走内置新浪实时源）：
+只抓三样：
   ① 鸡蛋现货价   生意社口径（元/500kg → 页面用 元/斤），futures_spot_price 按日全品种过滤 JD，
                  自动回退最近 7 个自然日找有数据的交易日，取最近两个交易日（今日价 + 前值）。
   ② 饲料成本锚   玉米主力连续(C0) + 豆粕主力连续(M0) 最新收盘（10 天新鲜度校验），
                  料价 = 62%玉米 + 28%豆粕 + 10%预混(4.2元/kg)，costPerJin = 料价 × 2.3斤料/斤蛋 ÷ 2。
+  ③ 淘鸡/苗价    (v17.30 n138) 现代畜牧网 cvonet「全国蛋鸡市场价格日报」：列表页标题正则定位最新日报
+                 → 详情页表格解析（蛋鸡苗 元/羽 / 淘汰鸡 元/斤 / 鸡蛋 元/斤 平均价）→ 独立产出
+                 cullsnap.json（hist 历史序列沿用合并，上限 400 条），供 semi.html 大周期仪表+自动填 fCull。
 
 输出：仓库根目录 jd_cloud_feed.json ——
   { "fetchedAt": ..., "spot": {today, yest, auto:{date,prevDate,source,domContract}}, "feed": {...} }
@@ -24,6 +27,7 @@ import time
 import threading
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "jd_cloud_feed.json")
+CULL_OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "cullsnap.json")   # n138
 
 FETCH_TIMEOUT = 60  # 单步取数硬超时（秒），防止接口挂起导致任务卡死
 
@@ -142,6 +146,81 @@ def fetch_feed_cost():
         return None
 
 
+def fetch_cull_chick():
+    """(v17.30 n138) 淘鸡价/蛋鸡苗价全自动——现代畜牧网 cvonet「全国蛋鸡市场价格日报」。
+    列表页标题正则定位「YYYY年M月D日全国蛋鸡市场价格日报」最新一篇 detail id；
+    详情页表格每行 = [品种名, 最低, 最高, 平均价, 前日均价, 涨跌]，数值单元格保序提取后
+    取品种名之后第 3 个数值 = 平均价。任一环节失败返回 None（cullsnap 沿用旧包）。"""
+    import re, urllib.request
+
+    def http_get(url, timeout=30):
+        req = urllib.request.Request(url, headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+            "Accept-Language": "zh-CN,zh;q=0.9",
+        })
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read().decode("utf-8", "ignore")
+
+    try:
+        lst = with_timeout(lambda: http_get("http://www.cvonet.com/price/"), 30)
+        items = re.findall(r'href="[^"]*?detail/(\d+)\.html"[^>]*>\s*(\d{4})年(\d{1,2})月(\d{1,2})日全国蛋鸡市场价格日报', lst)
+        if not items:
+            print("   ⚠️ cvonet 列表页未匹配到蛋鸡日报标题", flush=True)
+            return None
+        best = max(items, key=lambda x: (int(x[1]), int(x[2]), int(x[3])))
+        det = with_timeout(lambda: http_get("http://www.cvonet.com/price/detail/%s.html" % best[0]), 30)
+        cells = [(m.start(), float(m.group(1))) for m in re.finditer(r'<td[^>]*>\s*([\d.]+)\s*</td>', det)]
+
+        def avg_after(name):
+            idx = det.find(name)
+            if idx < 0:
+                return None
+            after = [v for (p, v) in cells if p > idx][:5]
+            return after[2] if len(after) >= 3 else None
+
+        chick = avg_after("蛋鸡苗（元/羽）")
+        cull = avg_after("淘汰鸡（元/斤）")
+        egg = avg_after("鸡蛋（元/斤）")
+        if not (chick and cull and egg):
+            print(f"   ⚠️ cvonet 表格解析不完整: 苗{chick} 淘{cull} 蛋{egg}", flush=True)
+            return None
+        date = "%04d-%02d-%02d" % (int(best[1]), int(best[2]), int(best[3]))
+        print(f"   🐔 cvonet 蛋鸡日报 {date}: 蛋鸡苗 {chick:.2f} 元/羽 | 淘汰鸡 {cull:.2f} 元/斤 | 鸡蛋 {egg:.2f} 元/斤", flush=True)
+        return {"date": date, "chickF": round(chick, 2), "cullF": round(cull, 2), "eggF": round(egg, 2),
+                "src": "现代畜牧网 cvonet 蛋鸡市场价格日报"}
+    except Exception as e:
+        print(f"   ⚠️ 淘鸡/苗价抓取失败: {e}", flush=True)
+        return None
+
+
+def write_cullsnap(cull):
+    """(v17.30 n138) cullsnap.json 独立产出（semi.html 自动源，spot18/wrsnap 同款模式）。
+    hist 历史序列沿用合并：同日覆盖、异日追加、日期升序、上限 400 条（约 1.5 年）。
+    本轮抓取失败时保留历史序列（好数据绝不抹掉，同 v17.29 原则）。"""
+    old_hist = []
+    try:
+        with open(CULL_OUT, encoding="utf-8") as f:
+            old_hist = json.load(f).get("hist") or []
+    except Exception:
+        pass
+    if not cull:
+        if old_hist:
+            out = {"hist": old_hist[-400:], "note": "本轮抓取失败，保留历史序列",
+                   "fetchedAt": time.strftime("%Y-%m-%dT%H:%M:%S+08:00")}
+            with open(CULL_OUT, "w", encoding="utf-8") as f:
+                json.dump(out, f, ensure_ascii=False)
+            print("↩️ cullsnap 本轮无新数据，保留历史序列", flush=True)
+        return
+    row = {"d": cull["date"], "chickF": cull["chickF"], "cullF": cull["cullF"], "eggF": cull["eggF"]}
+    merged = [h for h in old_hist if h.get("d") != row["d"]] + [row]
+    merged.sort(key=lambda h: h["d"])
+    out = {"date": cull["date"], "chickF": cull["chickF"], "cullF": cull["cullF"], "eggF": cull["eggF"],
+           "src": cull["src"], "hist": merged[-400:], "fetchedAt": time.strftime("%Y-%m-%dT%H:%M:%S+08:00")}
+    with open(CULL_OUT, "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False)
+    print(f"💾 已写入 {CULL_OUT}（hist {len(out['hist'])} 条）", flush=True)
+
+
 def spot_cloud(spot):
     """生产 spot 字段 → 页面 applySpotAuto 契约：元/500kg ÷1000 = 元/斤"""
     if not spot:
@@ -168,6 +247,8 @@ def main():
             chgTxt = f"{chg:+.1f}%"
         print(f"   🥚 现货价 {spot['spotPrice']} 元/500kg（{spot['date']}，较前日 {chgTxt}）", flush=True)
     feed = fetch_feed_cost()
+    cull = fetch_cull_chick()   # v17.30 n138
+    write_cullsnap(cull)
 
     if not spot and not feed:
         print("❌ 现货与饲料双双失败，放弃本次更新（线上保留旧包）", flush=True)
