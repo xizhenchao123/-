@@ -43,6 +43,7 @@
 <!-- n135: 否决计数限当日（2026-12-19，口径变更经用户批准）——detectFalseBreak 近50根窗口溢出到上一交易日尾盘的事件不再计入今日一票否决：分方向否决（诱多/诱空×≥2）与连续假突破兜底（合计≥3）均按北京时间当日过滤（fbLT/fbST/fbAllT），否决文案计数与所列时点同步限当日；异动风险扣分层维持全量事件+fmtTD日期标注不变（诚实展示、权重固定）；A.fbL/A.fbS 全量计数与打分链路零改动 -->
 <!-- n136: 傅海棠观察层·五句金律侧栏卡（2026-12-21，用户批准落地）——盘面/研判Tab新增「大行情金律」卡（class tm tj，n65教训：不放设置Tab）：五句金律逐条纯展示判定（低价格=现货vs市场盈亏参考3.40[12-07新浪行业口径静态常量]、低库存=注册仓单total==0代理△、负利润=现货−3.40、需求好=季节静态标签手动季度维护、高价差=|期现基差|>300点）+命中计数x/5+斤蛋盈亏标尺（3.0~4.6元/斤横条：盈亏参考3.40/模型成本[n105 eggCostOverride口径复用]/现货位置三点标注）；数据源全复用 F9现货avg/仓单wrsnap/S.live价，renderBasisSnap末尾同频重绘（typeof+try守卫，失败静默）；蛋鸡苗价/淘汰鸡价/玉米豆粕稳定源待接（renderFuLaws头注释留观察层接口，人工录入卡fCull/fFeed已有输入框）；打分/一票否决/信号链路零改动 -->
 <!-- n137: 观察层全自动升级（用户批准「都自动」）——①fetchFeedAuto 页面端直拉新浪主力连续 C0(玉米)/M0(豆粕) 日线（复用 jsonp 基建+JD0 同款写法）：动态成本线=锚3.90+2.25×[ΔC0/2000×0.62+ΔM0/2000×0.23]（Δ=收盘−2026-11月末校准收盘自动取日线，期货盘面口径），6h sessionStorage 缓存；②成本主线动态优先：金律卡「低价格/负利润」与 n105 利润窗口 _eggc 均改 dynCost 优先（无数据回退 3.40/override/3.90），标尺双线=行业参考3.40(金)+动态成本(蓝)；③fFeed 自动填入 dynFeed（n109 自动价哲学，可手动改）；④淘汰鸡价/蛋鸡苗价经终轮探测（生意社302/农业部pfsc SPA无公开API/鸡病专业网仅肉鸡）无免费稳定结构化源——fCull 保留人工录入如实标注；打分/一票否决/信号链路零改动 -->
+<!-- n138: 大周期口径+淘鸡/苗价自动源（2026-12-21，用户反馈「淘鸡苗价还人工？大周期隔天就变不像大周期」）——①云端管线 v17.30：jd_cloud_fetch.py 加 fetch_cull_chick（现代畜牧网 cvonet 蛋鸡市场价格日报：列表页标题正则定位最新日报→详情页表格解析蛋鸡苗元/羽·淘汰鸡元/斤·鸡蛋元/斤平均价）→ 独立产出 cullsnap.json（hist 历史序列沿用合并上限400条，同 v17.29 好数据不抹原则），workflow git add 同步；②页面 fetchCullSnap（1h缓存）→ _cullSnap → fillCullAuto 自动填 fCull + 大周期仪表苗-淘剪刀差；③大周期仪表（renderFuLaws 内新 section）：蛋价分位=JD0收盘近250日百分位（fetchCycleJD0 复用 ensureJD0Daily 存 _jd0Bars）+利润代理序列=JD0收盘/1000−动态成本回溯（_feedBars C0/M0 全序列按日对齐，基线2026-11-30固定）→ 20日均值+连续亏损天数+5/15日趋势+苗价/淘鸡10日斜率 → 周期位置标签（底部区域/低位修复/高位区域/高位回落/中位上行/中位下行/中位震荡）——全部长窗口口径，隔日不翻面（单日波动影响<5%）；仪表纯展示观察层，打分/一票否决/信号链路零改动 -->
 <!-- n128: 云端备份 HTTP 409 根治（2026-12-14 周一）——实测 GitHub Gist 是「gist 级写锁」：同一 gist 并发 PATCH 必 409（并发写不同文件名同样 409），冲突释放后立即重试即 200。页面备份有 4 个触发源（载入5s首推 / LS变更45s防抖 / 切后台冲刷 / 手动按钮）且同令牌多设备/多标签页会推同一个 gist → 并发写 → 持续 409 → 距上次成功超3天 → 每日弹「云端备份异常提醒」。修复四处：①页面内推送互斥（_ghInFlight/_ghPend，多触发源并发时合并为一次后续推送，消除自撞）；②409 专属退避重试（800/1600/3200/6400ms 共4次），重试耗尽后再读远端核对：若云端已是同一份数据（另一设备/标签页刚写完）视同成功，不误报失败；③内容哈希（ghBkHash，含 _date）——当日数据无变化则跳过写入，从源头减少并发写面；④n114 弹窗逻辑改为「动态验证」：距上次成功超3天或存在错误时先静默自愈一次，成功即不打扰，只在自愈仍失败（401/令牌永久错误，或临时错误且仍超3天无成功）才弹窗——根治「3天没开机就弹异常」误报。备份内容与打分/研判链路完全不动 -->
 <!-- n110: 云端自动备份——_BK_KEYS 全部 localStorage 数据自动静默备份到用户自己的 GitHub secret Gist：新增「☁️ 云端自动备份」设置卡（PAT 只存本机 LS ghBkToken，首次推送自动建 gist、之后 PATCH 同一 gist），触发=载入5s当日未推静默推一次+核心键LS.set后45s防抖推送（LS._hook）+切后台冲刷；恢复=拉gist→confirm→逐键写回→刷新；n91每日导出提醒改为仅在未配置云端时弹出 -->
 <!-- n109: 快照全自动接管（2026-12-01 用户要求「手动操作都改自动、数据每日更新」）——①现货价自动填入：移除「手动值永久尊重」，每日自动价始终覆盖打分卡录入框；②仓单快照自动化：新增 wrsnap.json 数据管线（wr_daily_fetch.js 每日17:30随现货任务推送 TDX F9 仓单日报，note自带近5日序列），页面 fetchWrsnapAuto 优先加载、失败回退硬编码；③排名自动源不变；零仓单不误报「未更新」告警保留 -->
@@ -1627,7 +1628,7 @@ window.__TRAE_PUSH_INLINE__={
         <div><label>昨日现货均价（元/斤）</label><input id="spotYest" type="number" step="0.01" placeholder="如 5.65"></div>
         <div><label>在产蛋鸡存栏同比（%）</label><input id="fHenRatio" type="number" step="0.1" placeholder="如 +1.2"></div>
         <div><label>单斤养殖利润（元/斤）</label><input id="fProfit" type="number" step="0.05" placeholder="如 0.35，亏损填负数"></div>
-        <div><label>淘汰鸡价格（元/斤）</label><input id="fCull" type="number" step="0.05" placeholder="如 6.20"></div>
+        <div><label>淘汰鸡价格（元/斤）</label><input id="fCull" type="number" step="0.05" placeholder="n138自动填(可手动改)"></div>
         <div><label>玉米豆粕饲料成本（元/斤蛋）</label><input id="fFeed" type="number" step="0.05" placeholder="n137自动填(可手动改)"></div>
         <div style="grid-column:1/-1"><label>基本面倾向（人工修正 ±4 分）</label>
           <select id="biasSel"><option value="0">自动（不修正）</option><option value="4">偏多（+4）</option><option value="-4">偏空（−4）</option></select>
@@ -5529,6 +5530,7 @@ async function ensureJD0Daily(){
   try{
     const raw=await jsonp('InnerFuturesNewService.getDailyKLine',{symbol:'JD0'});
     const bs=toBars(raw,null);
+    window._jd0Bars=bs;   /* n138: 大周期仪表用 JD0 日线收盘序列（蛋价分位+利润代理回溯） */
     const map=new Map();
     for(let i=0;i<bs.length-1;i++){
       if(bs[i].c>0) map.set(bjStr(new Date(bs[i].t)), Math.round((bs[i+1].c-bs[i].c)/bs[i].c*1000)/10);
@@ -6138,7 +6140,8 @@ function bindUI(){
   /* n136→n137: 傅海棠五句金律观察卡渲染——纯展示判定（低价格/低库存/负利润/需求好/高价差），数据全复用页面已有源（F9现货avg/仓单wrsnap/S.live价），
      不进打分/一票否决/信号链路。n137 升级：成本主线改「动态饲料期货口径」（window._feedAuto.dynCost=n105锚3.90+C0/M0增量，校准日自动取2026-11月末收盘），
      无期货数据回退静态盈亏参考 3.40（12-07 新浪行业口径）。
-     观察层待接稳定源（接口预留）：蛋鸡苗价（补栏积极度）、淘汰鸡价（淘汰出清节奏）——经终轮探测无免费稳定结构化源（生意社302/农业部pfsc SPA无公开API/鸡病专业网仅肉鸡），fCull 保留人工录入 */
+     n138 升级：卡内新增「大周期仪表」（computeCycleGauge 长窗口口径：JD0 250日分位/利润代理20日均值/苗-淘10日趋势）；
+     蛋鸡苗价/淘汰鸡价已接云端 cullsnap 自动源（cvonet 蛋鸡日报，jd_cloud_fetch.py v17.30 每日抓取累积 hist） */
   function renderFuLaws(){
     const box=document.getElementById('fuLawsBox'); if(!box) return;
     const F9=_autoSnap&&_autoSnap.f9?_autoSnap.f9:null;
@@ -6185,7 +6188,9 @@ function bindUI(){
       h+='<div style="position:absolute;left:'+SPv(spot)+'%;top:-1px;transform:translateX(-50%);font-size:10px;color:var(--up);font-weight:700;white-space:nowrap">现货 '+spot.toFixed(2)+'</div>';
     }
     h+='</div>';
-    h+='<div style="font-size:10px;color:'+faint+';margin-top:5px;line-height:1.6">'+(dyn?('成本主线=饲料期货动态口径（n105 锚 3.90 + C0 '+dyn.corn+' / M0 '+dyn.soy+' 增量，校准日 '+dyn.baseD+'；期货盘面口径，数据 '+dyn.cornD+'）'):'成本主线=静态盈亏参考 3.40（12-07 行业口径；饲料期货数据未载入时回退）。')+'苗价/淘鸡价暂无稳定免费自动源（已探测），fCull 保留人工录入。</div>';
+    h+='<div style="font-size:10px;color:'+faint+';margin-top:5px;line-height:1.6">'+(dyn?('成本主线=饲料期货动态口径（n105 锚 3.90 + C0 '+dyn.corn+' / M0 '+dyn.soy+' 增量，校准日 '+dyn.baseD+'；期货盘面口径，数据 '+dyn.cornD+'）'):'成本主线=静态盈亏参考 3.40（12-07 行业口径；饲料期货数据未载入时回退）。')+'苗价/淘鸡价已接云端 cullsnap 自动源（现代畜牧网蛋鸡日报，v17.30 管线每日更新），fCull 自动填入。</div>';
+    const cyc=computeCycleGauge();   /* n138: 大周期仪表区（JD0/C0/M0/cullsnap 序列就绪才渲染，纯展示） */
+    if(cyc) h+=cycleGaugeHtml(cyc);
     box.innerHTML=h;
   }
   /* n137: 饲料成本全自动——新浪主力连续 C0(玉米)/M0(豆粕) 日线（页面 jsonp 基建+JD0 同款写法，CSP script-src 白名单已含 stock2.finance.sina.com.cn）。
@@ -6195,7 +6200,12 @@ function bindUI(){
   async function fetchFeedAuto(){
     let cached=null;
     try{ cached=JSON.parse(sessionStorage.getItem('feedAutoCache')||'null'); }catch(e){}
-    if(cached&&cached.dynCost>2&&cached.dynCost<6&&Date.now()-(cached.at||0)<6*3600e3){ window._feedAuto=cached; renderBasisSnap(); feedAutoFill(); return; }
+    if(cached&&cached.dynCost>2&&cached.dynCost<6&&Date.now()-(cached.at||0)<6*3600e3){
+      window._feedAuto=cached;
+      const _pr=s=>s?s.split(',').map(x=>{const p=x.split('@');return{d:p[0],c:+p[1]};}):null;   /* n138: 缓存重建利润回溯序列 */
+      window._feedBars={C:_pr(cached.cC),M:_pr(cached.cM),baseC:cached.baseC,baseM:cached.baseM};
+      renderBasisSnap(); feedAutoFill(); return;
+    }
     try{
       const [rc,rm]=await Promise.all([
         jsonp('InnerFuturesNewService.getDailyKLine',{symbol:'C0'}),
@@ -6208,8 +6218,10 @@ function bindUI(){
       const baseM=bm.filter(b=>bjStr(new Date(b.t))<='2026-11-30').pop();
       if(!baseC||!baseM||!(cn.c>0)||!(mn.c>0)) throw new Error('校准基线缺失或收盘无效');
       const dynCost=3.90+2.25*((cn.c-baseC.c)/2000*0.62+(mn.c-baseM.c)/2000*0.23);
-      const fa={corn:cn.c,soy:mn.c,baseC:baseC.c,baseM:baseM.c,cornD:bjStr(new Date(cn.t)),soyD:bjStr(new Date(mn.t)),baseD:bjStr(new Date(baseC.t)),dynCost:Math.round(dynCost*100)/100,dynFeed:Math.round((dynCost-0.85)*100)/100,at:Date.now()};
+      const fa={corn:cn.c,soy:mn.c,baseC:baseC.c,baseM:baseM.c,cornD:bjStr(new Date(cn.t)),soyD:bjStr(new Date(mn.t)),baseD:bjStr(new Date(baseC.t)),dynCost:Math.round(dynCost*100)/100,dynFeed:Math.round((dynCost-0.85)*100)/100,at:Date.now(),
+        cC:bc.map(b=>bjStr(new Date(b.t))+'@'+b.c).join(','),cM:bm.map(b=>bjStr(new Date(b.t))+'@'+b.c).join(',')};   /* n138: 全序列进缓存（利润代理回溯用，date@close 逗号串） */
       window._feedAuto=fa;
+      window._feedBars={C:bc.map(b=>({d:bjStr(new Date(b.t)),c:b.c})),M:bm.map(b=>({d:bjStr(new Date(b.t)),c:b.c})),baseC:baseC.c,baseM:baseM.c};   /* n138 */
       try{ sessionStorage.setItem('feedAutoCache',JSON.stringify(fa)); }catch(e){}
       renderBasisSnap();
       feedAutoFill();
@@ -6221,8 +6233,88 @@ function bindUI(){
     const el=document.getElementById('fFeed'); if(!el) return;
     if(el.value!==String(fa.dynFeed)) el.value=fa.dynFeed;
   }
+  /* n138: 大周期仪表——长窗口口径（用户反馈「大周期隔天就变不像大周期」）：
+     ①蛋价分位=JD0收盘近250日百分位（<当前值样本占比，fetchCycleJD0 复用 ensureJD0Daily 存 _jd0Bars）
+     ②利润代理=JD0收盘/1000−动态成本回溯（_feedBars C0/M0 全序列按日对齐、缺日沿用最近可用值，校准基线2026-11-30固定）→20日均值+连续亏损天数+5/15日趋势
+     ③苗-淘剪刀差=cullsnap hist 最近10条首尾各1/3均值差（10日斜率代理，云端 v17.30 管线每日累积）
+     全部月级/季度级慢变量——单日波动影响<5%，隔日不翻面。纯展示观察层，打分/一票否决/信号链路零改动 */
+  function computeCycleGauge(){
+    const jb=window._jd0Bars, fb=window._feedBars;
+    if(!jb||jb.length<60||!fb||!fb.C||fb.C.length<60||!fb.M||fb.M.length<60||!(fb.baseC>0)||!(fb.baseM>0)) return null;
+    const cmap=new Map(fb.C.map(b=>[b.d,b.c])), mmap=new Map(fb.M.map(b=>[b.d,b.c]));
+    let lc=null,lm=null; const prof=[];
+    for(const b of jb){
+      const d=bjStr(new Date(b.t));
+      if(cmap.has(d)) lc=cmap.get(d);
+      if(mmap.has(d)) lm=mmap.get(d);
+      if(!(b.c>0)||!(lc>0)||!(lm>0)) continue;
+      prof.push({d:d,p:b.c/1000-(3.90+2.25*((lc-fb.baseC)/2000*0.62+(lm-fb.baseM)/2000*0.23))});
+    }
+    if(prof.length<30) return null;
+    const win=jb.map(b=>b.c).filter(c=>c>0).slice(-250);
+    const cur=win[win.length-1];
+    const pct=Math.round(win.filter(c=>c<cur).length/win.length*100);
+    const l20=prof.slice(-20), p20=l20.reduce((a,r)=>a+r.p,0)/l20.length;
+    let neg=0; for(let i=prof.length-1;i>=0&&prof[i].p<0;i--) neg++;
+    const p5=prof.slice(-5).reduce((a,r)=>a+r.p,0)/5, p15=prof.slice(-20,-5).reduce((a,r)=>a+r.p,0)/15;
+    const hist=(window._cullSnap&&window._cullSnap.hist)||[];
+    let chickNow=null,cullNow=null,chickSl=null,cullSl=null;
+    if(hist.length>=6){
+      const hh=hist.slice(-10), k=Math.max(3,Math.floor(hh.length/3));
+      const avg=(arr,f)=>arr.reduce((a,r)=>a+(+r[f]||0),0)/arr.length;
+      chickNow=hist[hist.length-1].chickF; cullNow=hist[hist.length-1].cullF;
+      chickSl=+(avg(hh.slice(-k),'chickF')-avg(hh.slice(0,k),'chickF')).toFixed(2);
+      cullSl=+(avg(hh.slice(-k),'cullF')-avg(hh.slice(0,k),'cullF')).toFixed(2);
+    }
+    let tag,tc;
+    if(pct<25&&p20<0){tag='底部区域（去产能兑现中）';tc='var(--gold)';}
+    else if(pct<25){tag='低位修复期';tc='var(--gold)';}
+    else if(pct>=75&&p20>0){tag='高位区域（防产能扩张兑现）';tc='var(--dn)';}
+    else if(pct>=75){tag='高位回落（利润挤压）';tc='var(--dn)';}
+    else if(p20>0.05&&p5>p15){tag='中位上行（利润修复）';tc='var(--up)';}
+    else if(p20<-0.05&&p5<p15){tag='中位下行（利润恶化）';tc='var(--dn)';}
+    else{tag='中位震荡';tc='var(--txt)';}
+    return {pct:pct,p20:p20,neg:neg,p5:p5,p15:p15,chickNow:chickNow,cullNow:cullNow,chickSl:chickSl,cullSl:cullSl,tag:tag,tc:tc,lastD:prof[prof.length-1].d,n:prof.length};
+  }
+  function cycleGaugeHtml(g){
+    const f2=v=>(v!=null&&isFinite(v))?v.toFixed(2):'—';
+    const sl=v=>(v==null||!isFinite(v))?'—':'<b style="color:'+(v>0?'var(--up)':v<0?'var(--dn)':'var(--faint)')+'">'+(v>0?'↑+':v<0?'↓':'→')+(v===0?'0.00':Math.abs(v).toFixed(2))+'</b>';
+    const sup=(g.chickSl!=null&&g.cullSl!=null)?('补栏'+(g.chickSl>0.05?'升温(未来供给增)':g.chickSl<-0.05?'降温(未来供给减)':'平稳')+' · 出清'+(g.cullSl>0.05?'加速':g.cullSl<-0.05?'偏慢(惜售延淘)':'平稳')):'（cullsnap 历史累积中，需≥6日）';
+    return '<div style="margin-top:10px;border-top:1px dashed var(--line);padding-top:8px">'
+      +'<div style="font-size:11px;color:var(--faint);margin-bottom:4px">大周期仪表（长窗口口径：250日分位 / 20日利润均值 / 10日苗-淘趋势——隔日不翻面）</div>'
+      +'<div style="font-size:16px;font-weight:700;color:'+g.tc+'">周期位置：'+g.tag+'</div>'
+      +'<div style="font-size:12px;margin-top:5px;line-height:1.8;color:var(--faint)">'
+      +'蛋价分位 <b style="color:var(--txt)">'+g.pct+'%</b>（JD0近250日）· 利润代理20日均值 <b style="color:'+(g.p20>=0?'var(--up)':'var(--dn)')+'">'+(g.p20>=0?'+':'')+g.p20.toFixed(2)+'</b> 元/斤 · 连续亏损 <b style="color:'+(g.neg>0?'var(--dn)':'var(--txt)')+'">'+g.neg+'</b> 天'
+      +'<br>苗-淘剪刀差：苗 <b style="color:var(--txt)">'+f2(g.chickNow)+'</b> 元/羽（10日 '+sl(g.chickSl)+'）· 淘 <b style="color:var(--txt)">'+f2(g.cullNow)+'</b> 元/斤（10日 '+sl(g.cullSl)+'）→ '+sup
+      +'<br>口径：利润代理=JD0期货折算−动态成本（校准日2026-11-30，期货含远期预期）；序列 '+g.n+' 根（至 '+g.lastD+'）。周期位置是产能阶段参考，非即时买卖信号</div></div>';
+  }
+  async function fetchCycleJD0(){   /* n138: 大周期仪表 JD0 日线（复用 ensureJD0Daily 拉取与缓存，_jd0Bars 全局复用） */
+    try{ await ensureJD0Daily(); }catch(e){}
+    if(window._jd0Bars&&window._jd0Bars.length>30) renderBasisSnap();
+  }
+  let _cullAt=0;
+  async function fetchCullSnap(){   /* n138: 淘鸡/苗价自动源 cullsnap.json（云端 v17.30 管线每日抓 cvonet 蛋鸡日报，1h 缓存，spot18 同款模式） */
+    try{
+      if(Date.now()-_cullAt<3600000) return;
+      const r=await fetch('cullsnap.json?v='+Date.now(),{cache:'no-store'});
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      const j=await r.json();
+      if(!j||!j.date||!(j.cullF>0)) throw new Error('数据无效');
+      window._cullSnap=j; _cullAt=Date.now();
+      fillCullAuto();
+    }catch(e){ window._cullSnap={err:'cullsnap.json 加载失败: '+e.message}; }
+    renderBasisSnap();
+  }
+  function fillCullAuto(){   /* n138: 淘汰鸡价自动填入打分卡 fCull（n109 自动价哲学，可手动改、下次刷新覆盖） */
+    const cs=window._cullSnap;
+    if(!cs||cs.err||!(cs.cullF>2&&cs.cullF<8)) return;
+    const el=document.getElementById('fCull'); if(!el) return;
+    if(el.value!==String(cs.cullF)) el.value=cs.cullF;
+  }
   renderBasisSnap();
   fetchFeedAuto();
+  fetchCycleJD0();
+  fetchCullSnap();
   renderPlan();   /* n64q: 预案档位随快照渲染 */
   /* n71: 人工快照自动化——①F9前20排行改东财数据中心镜像自动抓取（RPT_FUTU_DAILYPOSITION，实测CORS开放✅，TYPE=1含本日/上日合计与增减）
      ②现货加商务部全国鸡蛋批发价日度源（cif.mofcom.gov.cn dataDetail.fhtml id=22939909，实测CORS开放✅，元/公斤÷2=元/斤）
