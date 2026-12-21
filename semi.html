@@ -42,6 +42,7 @@
 <!-- n134: 假突破事件跨日日期标注（2026-12-19）——detectFalseBreak 近50根窗口早盘溢出到上一交易日尾盘，昨日事件曾被当今日显示（12-17 实测「诱多@14:35」实为 12-16 尾盘）且计入当日否决计数；本次仅文案层：新增 fmtTD（当日=HH:MM、非当日=MM-DD HH:MM）用于鹰眼异动行/否决②文案/风险卡fbTxt/分方向否决文案，计数与否决判定零改动；「否决计数是否限当日」口径变更列为待批建议不擅动 -->
 <!-- n135: 否决计数限当日（2026-12-19，口径变更经用户批准）——detectFalseBreak 近50根窗口溢出到上一交易日尾盘的事件不再计入今日一票否决：分方向否决（诱多/诱空×≥2）与连续假突破兜底（合计≥3）均按北京时间当日过滤（fbLT/fbST/fbAllT），否决文案计数与所列时点同步限当日；异动风险扣分层维持全量事件+fmtTD日期标注不变（诚实展示、权重固定）；A.fbL/A.fbS 全量计数与打分链路零改动 -->
 <!-- n136: 傅海棠观察层·五句金律侧栏卡（2026-12-21，用户批准落地）——盘面/研判Tab新增「大行情金律」卡（class tm tj，n65教训：不放设置Tab）：五句金律逐条纯展示判定（低价格=现货vs市场盈亏参考3.40[12-07新浪行业口径静态常量]、低库存=注册仓单total==0代理△、负利润=现货−3.40、需求好=季节静态标签手动季度维护、高价差=|期现基差|>300点）+命中计数x/5+斤蛋盈亏标尺（3.0~4.6元/斤横条：盈亏参考3.40/模型成本[n105 eggCostOverride口径复用]/现货位置三点标注）；数据源全复用 F9现货avg/仓单wrsnap/S.live价，renderBasisSnap末尾同频重绘（typeof+try守卫，失败静默）；蛋鸡苗价/淘汰鸡价/玉米豆粕稳定源待接（renderFuLaws头注释留观察层接口，人工录入卡fCull/fFeed已有输入框）；打分/一票否决/信号链路零改动 -->
+<!-- n137: 观察层全自动升级（用户批准「都自动」）——①fetchFeedAuto 页面端直拉新浪主力连续 C0(玉米)/M0(豆粕) 日线（复用 jsonp 基建+JD0 同款写法）：动态成本线=锚3.90+2.25×[ΔC0/2000×0.62+ΔM0/2000×0.23]（Δ=收盘−2026-11月末校准收盘自动取日线，期货盘面口径），6h sessionStorage 缓存；②成本主线动态优先：金律卡「低价格/负利润」与 n105 利润窗口 _eggc 均改 dynCost 优先（无数据回退 3.40/override/3.90），标尺双线=行业参考3.40(金)+动态成本(蓝)；③fFeed 自动填入 dynFeed（n109 自动价哲学，可手动改）；④淘汰鸡价/蛋鸡苗价经终轮探测（生意社302/农业部pfsc SPA无公开API/鸡病专业网仅肉鸡）无免费稳定结构化源——fCull 保留人工录入如实标注；打分/一票否决/信号链路零改动 -->
 <!-- n128: 云端备份 HTTP 409 根治（2026-12-14 周一）——实测 GitHub Gist 是「gist 级写锁」：同一 gist 并发 PATCH 必 409（并发写不同文件名同样 409），冲突释放后立即重试即 200。页面备份有 4 个触发源（载入5s首推 / LS变更45s防抖 / 切后台冲刷 / 手动按钮）且同令牌多设备/多标签页会推同一个 gist → 并发写 → 持续 409 → 距上次成功超3天 → 每日弹「云端备份异常提醒」。修复四处：①页面内推送互斥（_ghInFlight/_ghPend，多触发源并发时合并为一次后续推送，消除自撞）；②409 专属退避重试（800/1600/3200/6400ms 共4次），重试耗尽后再读远端核对：若云端已是同一份数据（另一设备/标签页刚写完）视同成功，不误报失败；③内容哈希（ghBkHash，含 _date）——当日数据无变化则跳过写入，从源头减少并发写面；④n114 弹窗逻辑改为「动态验证」：距上次成功超3天或存在错误时先静默自愈一次，成功即不打扰，只在自愈仍失败（401/令牌永久错误，或临时错误且仍超3天无成功）才弹窗——根治「3天没开机就弹异常」误报。备份内容与打分/研判链路完全不动 -->
 <!-- n110: 云端自动备份——_BK_KEYS 全部 localStorage 数据自动静默备份到用户自己的 GitHub secret Gist：新增「☁️ 云端自动备份」设置卡（PAT 只存本机 LS ghBkToken，首次推送自动建 gist、之后 PATCH 同一 gist），触发=载入5s当日未推静默推一次+核心键LS.set后45s防抖推送（LS._hook）+切后台冲刷；恢复=拉gist→confirm→逐键写回→刷新；n91每日导出提醒改为仅在未配置云端时弹出 -->
 <!-- n109: 快照全自动接管（2026-12-01 用户要求「手动操作都改自动、数据每日更新」）——①现货价自动填入：移除「手动值永久尊重」，每日自动价始终覆盖打分卡录入框；②仓单快照自动化：新增 wrsnap.json 数据管线（wr_daily_fetch.js 每日17:30随现货任务推送 TDX F9 仓单日报，note自带近5日序列），页面 fetchWrsnapAuto 优先加载、失败回退硬编码；③排名自动源不变；零仓单不误报「未更新」告警保留 -->
@@ -1627,7 +1628,7 @@ window.__TRAE_PUSH_INLINE__={
         <div><label>在产蛋鸡存栏同比（%）</label><input id="fHenRatio" type="number" step="0.1" placeholder="如 +1.2"></div>
         <div><label>单斤养殖利润（元/斤）</label><input id="fProfit" type="number" step="0.05" placeholder="如 0.35，亏损填负数"></div>
         <div><label>淘汰鸡价格（元/斤）</label><input id="fCull" type="number" step="0.05" placeholder="如 6.20"></div>
-        <div><label>玉米豆粕饲料成本（元/斤蛋）</label><input id="fFeed" type="number" step="0.05" placeholder="如 3.60"></div>
+        <div><label>玉米豆粕饲料成本（元/斤蛋）</label><input id="fFeed" type="number" step="0.05" placeholder="n137自动填(可手动改)"></div>
         <div style="grid-column:1/-1"><label>基本面倾向（人工修正 ±4 分）</label>
           <select id="biasSel"><option value="0">自动（不修正）</option><option value="4">偏多（+4）</option><option value="-4">偏空（−4）</option></select>
         </div>
@@ -6088,14 +6089,16 @@ function bindUI(){
       +(_autoSnap&&_autoSnap.f9Err?('　<b style="color:var(--warn)">⚠ F9自动源: '+_autoSnap.f9Err+'，已回退人工快照</b>'):'')
       +'　<span style="color:var(--faint)">'+(AS?'商务部全国批发价口径（自动日更），与F9主产区18区均价口径有差异':(F9?'F9主产区18区口径（spot18.json 自动日更，TDX表11-17人工对照一致）；F9基差=现货×1000−结算价':'F9基差=现货×1000−结算价（结算口径），页面上方期现基差=现货×1000−实时价（实时口径），两者基准不同不可直接比较'))+'</span>';
     /* n105: 养殖利润窗口（傅氏供给链观察）——写专用元素 #planProfitTxt（整体赋值防双份；曾用 += 挂 planStateTxt 被异步 regime 块整体重绘覆盖+现货块执行两次写双份）。
-      成本线模型：料蛋比2.25×[玉米0.62+豆粕0.23+预混麸皮0.15×1.2元]+非饲料0.85 ≈3.9元/斤（2026-11口径）；慢变量（月级），饲料行情大变时改 LS eggCostOverride（3~6元/斤生效）。东财公开接口无大连玉米/豆粕快照（实测114域仅鸡蛋系、searchapi只回CBOT），自动报价源待升级。 */
+      成本线模型：料蛋比2.25×[玉米0.62+豆粕0.23+预混麸皮0.15×1.2元]+非饲料0.85 ≈3.9元/斤（2026-11口径）；慢变量（月级），饲料行情大变时改 LS eggCostOverride（3~6元/斤生效）。东财公开接口无大连玉米/豆粕快照（实测114域仅鸡蛋系、searchapi只回CBOT）。
+      n137: 成本线动态化——fetchFeedAuto 页面端直拉新浪主力连续 C0(玉米)/M0(豆粕) 日线，动态成本=锚3.90+2.25×[ΔC0/2000×0.62+ΔM0/2000×0.23]（Δ=当前收盘−2026-11月末校准收盘，自动取日线），期货盘面口径；无数据回退 override/3.90。 */
     const _pfEl=document.getElementById('planProfitTxt');
     if(_pfEl){
       if(spotShow!=null&&isFinite(spotShow)){
-        const _eggc=(function(){ var _ov=LS.get('eggCostOverride',null); return (_ov&&_ov>3&&_ov<6)?+_ov:3.90; })();
+        const _faDyn=(window._feedAuto&&!window._feedAuto.err&&window._feedAuto.dynCost>2&&window._feedAuto.dynCost<6)?window._feedAuto:null;
+        const _eggc=_faDyn?_faDyn.dynCost:(function(){ var _ov=LS.get('eggCostOverride',null); return (_ov&&_ov>3&&_ov<6)?+_ov:3.90; })();
         const _ep=Math.round((spotShow-_eggc)*100)/100;
         const _epTxt=_ep>0.30?'盈利偏厚 → 远月供给预期偏松（补栏积极）':(_ep>=0?'微利/近成本线 → 远月供给预期中性':'亏损/成本线下 → 远月供给预期偏紧（淘汰加速/少补栏）');
-        _pfEl.innerHTML='<br>🥚 养殖利润窗口：现货 <b>'+spotShow.toFixed(2)+'</b> − 成本线 <b>'+_eggc.toFixed(2)+'</b> = 斤蛋利润 <b style="color:'+(_ep>0.3?'var(--up)':(_ep>=0?'var(--gold)':'var(--dn)'))+'">'+(_ep>0?'+':'')+_ep.toFixed(2)+'</b> 元/斤（'+_epTxt+'；成本线=配置常数口径非实时饲料报价，仅供给预期状态标注）';
+        _pfEl.innerHTML='<br>🥚 养殖利润窗口：现货 <b>'+spotShow.toFixed(2)+'</b> − 成本线 <b>'+_eggc.toFixed(2)+'</b> = 斤蛋利润 <b style="color:'+(_ep>0.3?'var(--up)':(_ep>=0?'var(--gold)':'var(--dn)'))+'">'+(_ep>0?'+':'')+_ep.toFixed(2)+'</b> 元/斤（'+_epTxt+'；'+(_faDyn?'成本线=动态饲料期货口径（C0 '+_faDyn.corn+'/M0 '+_faDyn.soy+'，校准 '+_faDyn.baseD+'）':'成本线=配置常数口径（期货数据未载入），仅供给预期状态标注')+'）';
       }else{ _pfEl.innerHTML=''; }
     }
     if(wr){ /* n109: 仓单自动源——wrsnap.json（TDX F9 仓单日报管线每日17:30自动推送）优先，失败回退硬编码快照；过期末更新仅在有仓单时告警 */
@@ -6132,18 +6135,19 @@ function bindUI(){
     }
     if(typeof renderFuLaws==='function'){ try{ renderFuLaws(); }catch(e){} }   /* n136: 金律观察卡随基差快照同频重绘（纯展示，失败静默不影响主链路） */
   }
-  /* n136: 傅海棠五句金律观察卡渲染——纯展示判定（低价格/低库存/负利润/需求好/高价差），数据全复用页面已有源（F9现货avg/仓单wrsnap/S.live价），
-     不进打分/一票否决/信号链路。观察层待接稳定源（接口预留）：蛋鸡苗价（补栏积极度↔远月供给）、淘汰鸡价（淘汰出清节奏↔近月供给）、
-     玉米/豆粕现货（成本线动态化替代静态盈亏参考3.40）——人工录入卡 fCull/fFeed 已有输入框可先人工读数过渡 */
+  /* n136→n137: 傅海棠五句金律观察卡渲染——纯展示判定（低价格/低库存/负利润/需求好/高价差），数据全复用页面已有源（F9现货avg/仓单wrsnap/S.live价），
+     不进打分/一票否决/信号链路。n137 升级：成本主线改「动态饲料期货口径」（window._feedAuto.dynCost=n105锚3.90+C0/M0增量，校准日自动取2026-11月末收盘），
+     无期货数据回退静态盈亏参考 3.40（12-07 新浪行业口径）。
+     观察层待接稳定源（接口预留）：蛋鸡苗价（补栏积极度）、淘汰鸡价（淘汰出清节奏）——经终轮探测无免费稳定结构化源（生意社302/农业部pfsc SPA无公开API/鸡病专业网仅肉鸡），fCull 保留人工录入 */
   function renderFuLaws(){
     const box=document.getElementById('fuLawsBox'); if(!box) return;
     const F9=_autoSnap&&_autoSnap.f9?_autoSnap.f9:null;
     const AS=(_autoSnap&&_autoSnap.spot&&(!_autoSnap.spot.date||!F9||_autoSnap.spot.date>=F9.date))?_autoSnap.spot:null;   /* 与 renderBasisSnap 同构取值（AS/F9/BASISSNAP 三级回退），不动原函数 */
     const spot=AS?AS.val:(F9?F9.spot:BASISSNAP.spot);
     const spotDt=AS?AS.date:(F9?F9.date:BASISSNAP.date);
-    const BE_REF=3.40;   /* 市场盈亏参考线：12-07 新浪行业文章当期口径（静态常量，季度复核） */
-    const _ov=LS.get('eggCostOverride',null);
-    const MODEL=(_ov&&_ov>3&&_ov<6)?+_ov:3.90;   /* n105 模型成本线口径复用 */
+    const BE_REF=3.40;   /* 静态盈亏参考：12-07 新浪行业文章当期口径（对照线保留） */
+    const dyn=(window._feedAuto&&!window._feedAuto.err&&window._feedAuto.dynCost>2&&window._feedAuto.dynCost<6)?window._feedAuto:null;
+    const COST=dyn?dyn.dynCost:BE_REF;   /* n137: 成本主线（动态优先） */
     const px=(S.live&&S.live.price!=null)?S.live.price:(S.bars.d.length?S.bars.d[S.bars.d.length-1].c:null);
     const basis=(px!=null&&px>0&&isFinite(spot))?Math.round(spot*1000-px):null;
     const WA=window._wrsnapAuto||null;
@@ -6151,10 +6155,11 @@ function bindUI(){
     const FU_DEMAND='冬季淡季·蛋品消费弱';   /* 需求季节标签：手动季度维护 */
     const FU_DEMAND_OK=false;
     const ok='var(--ok)', wrnc='var(--warn)', faint='var(--faint)';
+    const costSrc=dyn?('动态饲料期货口径：锚3.90+C0 '+dyn.corn+'/M0 '+dyn.soy+' 增量（校准 '+dyn.baseD+'）'):('静态盈亏参考 '+BE_REF.toFixed(2)+'（12-07 行业口径，期货数据未载入）');
     const laws=[
-      {k:'低价格', hit:isFinite(spot)&&spot<BE_REF, note:isFinite(spot)?('现货 '+spot.toFixed(2)+' vs 盈亏参考 '+BE_REF.toFixed(2)+'（现货高于成本位 '+((spot/BE_REF-1)*100).toFixed(0)+'%，价极点=成本位）'):'现货未载入'},
+      {k:'低价格', hit:isFinite(spot)&&spot<COST, note:isFinite(spot)?('现货 '+spot.toFixed(2)+' vs 成本主线 '+COST.toFixed(2)+'（现货高于成本位 '+((spot/COST-1)*100).toFixed(0)+'%，价极点=成本位）'):'现货未载入'},
       {k:'低库存', hit:false, tri:wrT===0?'△':null, note:wrT!=null?('注册仓单 '+wrT+' 张'+(wrT===0?'（零仓单≈交割压力轻，代理指标）':'（有仓单=交割压力在）'))+'；冷库/存栏库存无自动源':'仓单源未载入；冷库/存栏库存无自动源'},
-      {k:'负利润', hit:isFinite(spot)&&(spot-BE_REF)<0, note:isFinite(spot)?('现货−盈亏参考 = '+(spot-BE_REF>=0?'+':'')+(spot-BE_REF).toFixed(2)+' 元/斤'+(spot-MODEL<0?'；模型口径 '+MODEL.toFixed(2)+' 下已微亏':'（模型口径下盈利 '+(spot-MODEL).toFixed(2)+'）')):'现货未载入'},
+      {k:'负利润', hit:isFinite(spot)&&(spot-COST)<0, note:isFinite(spot)?('现货−成本主线 = '+(spot-COST>=0?'+':'')+(spot-COST).toFixed(2)+' 元/斤（'+costSrc+'）'):'现货未载入'},
       {k:'需求好', hit:FU_DEMAND_OK, note:'季节标签：'+FU_DEMAND+'（手动季度维护，需求暂无自动源）'},
       {k:'高价差', hit:basis!=null&&Math.abs(basis)>300, note:basis!=null?('期现基差 '+(basis>0?'+':'')+basis+' 点（现货高于期货=期货'+(basis>0?'贴':'升')+'水 '+Math.abs(basis/px*100).toFixed(0)+'%，|基差|>300 记命中）'):'基差待行情载入'}
     ];
@@ -6169,19 +6174,55 @@ function bindUI(){
     h+='<div style="margin-top:9px;font-size:11px;color:'+faint+'">斤蛋盈亏标尺（元/斤 · 现货 '+spotDt+'）</div>';
     h+='<div style="position:relative;height:46px;margin-top:2px">';
     h+='<div style="position:absolute;left:0;right:0;top:20px;height:8px;background:var(--card2);border:1px solid var(--line);border-radius:4px"></div>';
-    h+='<div style="position:absolute;left:'+SPv(BE_REF)+'%;top:10px;bottom:0;border-left:2px dashed var(--gold)"></div>';
-    h+='<div style="position:absolute;left:'+SPv(BE_REF)+'%;top:0;transform:translateX(-50%);font-size:10px;color:var(--gold);white-space:nowrap">盈亏参考 '+BE_REF.toFixed(2)+'</div>';
-    h+='<div style="position:absolute;left:'+SPv(MODEL)+'%;top:10px;bottom:0;border-left:2px dashed var(--blue)"></div>';
-    h+='<div style="position:absolute;left:'+SPv(MODEL)+'%;bottom:0;transform:translateX(-50%);font-size:10px;color:var(--blue);white-space:nowrap">模型成本 '+MODEL.toFixed(2)+'</div>';
+    if(COST!==BE_REF){
+      h+='<div style="position:absolute;left:'+SPv(BE_REF)+'%;top:10px;bottom:0;border-left:2px dashed var(--gold)"></div>';
+      h+='<div style="position:absolute;left:'+SPv(BE_REF)+'%;top:0;transform:translateX(-50%);font-size:10px;color:var(--gold);white-space:nowrap">行业参考 '+BE_REF.toFixed(2)+'</div>';
+    }
+    h+='<div style="position:absolute;left:'+SPv(COST)+'%;top:10px;bottom:0;border-left:2px dashed var(--blue)"></div>';
+    h+='<div style="position:absolute;left:'+SPv(COST)+'%;bottom:0;transform:translateX(-50%);font-size:10px;color:var(--blue);white-space:nowrap">'+(dyn?'动态成本 ':'盈亏参考 ')+COST.toFixed(2)+'</div>';
     if(isFinite(spot)&&spot>=SC_LO&&spot<=SC_HI){
       h+='<div style="position:absolute;left:'+SPv(spot)+'%;top:16px;width:14px;height:14px;border-radius:50%;background:var(--up);border:2px solid var(--bg);transform:translateX(-50%);z-index:2"></div>';
       h+='<div style="position:absolute;left:'+SPv(spot)+'%;top:-1px;transform:translateX(-50%);font-size:10px;color:var(--up);font-weight:700;white-space:nowrap">现货 '+spot.toFixed(2)+'</div>';
     }
     h+='</div>';
-    h+='<div style="font-size:10px;color:'+faint+';margin-top:5px;line-height:1.6">盈亏参考 3.40=12-07 新浪行业文章当期口径（静态常量季度复核）；模型成本 '+MODEL.toFixed(2)+'=n105 料蛋比口径（LS eggCostOverride 可覆盖）。苗价/淘鸡价/玉米豆粕自动源待接（观察层接口预留）。</div>';
+    h+='<div style="font-size:10px;color:'+faint+';margin-top:5px;line-height:1.6">'+(dyn?('成本主线=饲料期货动态口径（n105 锚 3.90 + C0 '+dyn.corn+' / M0 '+dyn.soy+' 增量，校准日 '+dyn.baseD+'；期货盘面口径，数据 '+dyn.cornD+'）'):'成本主线=静态盈亏参考 3.40（12-07 行业口径；饲料期货数据未载入时回退）。')+'苗价/淘鸡价暂无稳定免费自动源（已探测），fCull 保留人工录入。</div>';
     box.innerHTML=h;
   }
+  /* n137: 饲料成本全自动——新浪主力连续 C0(玉米)/M0(豆粕) 日线（页面 jsonp 基建+JD0 同款写法，CSP script-src 白名单已含 stock2.finance.sina.com.cn）。
+     动态成本线 = n105 锚 3.90 + 2.25×[ΔC0/2000×0.62 + ΔM0/2000×0.23]，Δ=当前收盘−2026-11月末校准收盘（自动取日线，绝对水平沿用已验证11月模型口径、变化量由实时饲料期货驱动）。
+     6h sessionStorage 缓存（日线慢变量）；完成后 renderBasisSnap 重算（利润窗口 _eggc + 金律卡联动）+ feedAutoFill 自动填 fFeed；
+     探测定案：淘汰鸡价/蛋鸡苗价无免费稳定结构化源（生意社302/农业部pfsc SPA无公开API/鸡病专业网仅肉鸡）——fCull 保留人工录入。 */
+  async function fetchFeedAuto(){
+    let cached=null;
+    try{ cached=JSON.parse(sessionStorage.getItem('feedAutoCache')||'null'); }catch(e){}
+    if(cached&&cached.dynCost>2&&cached.dynCost<6&&Date.now()-(cached.at||0)<6*3600e3){ window._feedAuto=cached; renderBasisSnap(); feedAutoFill(); return; }
+    try{
+      const [rc,rm]=await Promise.all([
+        jsonp('InnerFuturesNewService.getDailyKLine',{symbol:'C0'}),
+        jsonp('InnerFuturesNewService.getDailyKLine',{symbol:'M0'})
+      ]);
+      const bc=toBars(rc,null), bm=toBars(rm,null);
+      if(!bc.length||!bm.length) throw new Error('C0/M0 空返回');
+      const cn=bc[bc.length-1], mn=bm[bm.length-1];
+      const baseC=bc.filter(b=>bjStr(new Date(b.t))<='2026-11-30').pop();
+      const baseM=bm.filter(b=>bjStr(new Date(b.t))<='2026-11-30').pop();
+      if(!baseC||!baseM||!(cn.c>0)||!(mn.c>0)) throw new Error('校准基线缺失或收盘无效');
+      const dynCost=3.90+2.25*((cn.c-baseC.c)/2000*0.62+(mn.c-baseM.c)/2000*0.23);
+      const fa={corn:cn.c,soy:mn.c,baseC:baseC.c,baseM:baseM.c,cornD:bjStr(new Date(cn.t)),soyD:bjStr(new Date(mn.t)),baseD:bjStr(new Date(baseC.t)),dynCost:Math.round(dynCost*100)/100,dynFeed:Math.round((dynCost-0.85)*100)/100,at:Date.now()};
+      window._feedAuto=fa;
+      try{ sessionStorage.setItem('feedAutoCache',JSON.stringify(fa)); }catch(e){}
+      renderBasisSnap();
+      feedAutoFill();
+    }catch(e){ window._feedAuto={err:String(e.message||e),at:Date.now()}; }
+  }
+  function feedAutoFill(){   /* n137: 饲料成本自动填入打分卡 fFeed（动态口径；每次载入自动刷新——与 n109 自动价哲学一致，用户仍可手动改当日值） */
+    const fa=window._feedAuto;
+    if(!fa||fa.err||!(fa.dynFeed>1&&fa.dynFeed<6)) return;
+    const el=document.getElementById('fFeed'); if(!el) return;
+    if(el.value!==String(fa.dynFeed)) el.value=fa.dynFeed;
+  }
   renderBasisSnap();
+  fetchFeedAuto();
   renderPlan();   /* n64q: 预案档位随快照渲染 */
   /* n71: 人工快照自动化——①F9前20排行改东财数据中心镜像自动抓取（RPT_FUTU_DAILYPOSITION，实测CORS开放✅，TYPE=1含本日/上日合计与增减）
      ②现货加商务部全国鸡蛋批发价日度源（cif.mofcom.gov.cn dataDetail.fhtml id=22939909，实测CORS开放✅，元/公斤÷2=元/斤）
