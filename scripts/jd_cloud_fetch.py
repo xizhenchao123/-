@@ -7,8 +7,8 @@ jd_cloud_fetch.py — v17.30 云端轻量抓取（GitHub Actions 定时任务专
                  自动回退最近 7 个自然日找有数据的交易日，取最近两个交易日（今日价 + 前值）。
   ② 饲料成本锚   玉米主力连续(C0) + 豆粕主力连续(M0) 最新收盘（10 天新鲜度校验），
                  料价 = 62%玉米 + 28%豆粕 + 10%预混(4.2元/kg)，costPerJin = 料价 × 2.3斤料/斤蛋 ÷ 2。
-  ③ 淘鸡/苗价    (v17.31 n138b) 现代畜牧网 cvonet「全国蛋鸡市场价格日报」：列表页标题正则定位最新日报
-                 → 详情页表格解析（蛋鸡苗 元/羽 / 淘汰鸡 元/斤 / 鸡蛋 元/斤 平均价）→ 并入 OUT 包
+  ③ 淘鸡/苗价    (v17.32 n138b) 现代畜牧网 cvonet「全国蛋鸡市场价格日报」：列表页标题正则定位最新日报
+                 → 详情页行级解析（蛋鸡苗 元/羽 / 淘汰鸡 元/斤 / 鸡蛋 元/斤 平均价）→ 并入 OUT 包
                  cull/cullHist 字段（hist 历史序列沿用合并上限 400 条，随包跨 run 累积），
                  供 semi.html 大周期仪表+自动填 fCull。
 
@@ -148,42 +148,54 @@ def fetch_feed_cost():
 
 
 def fetch_cull_chick():
-    """(v17.30 n138) 淘鸡价/蛋鸡苗价全自动——现代畜牧网 cvonet「全国蛋鸡市场价格日报」。
+    """(v17.32 n138b) 淘鸡价/蛋鸡苗价全自动——现代畜牧网 cvonet「全国蛋鸡市场价格日报」。
     列表页标题正则定位「YYYY年M月D日全国蛋鸡市场价格日报」最新一篇 detail id；
-    详情页表格每行 = [品种名, 最低, 最高, 平均价, 前日均价, 涨跌]，数值单元格保序提取后
-    取品种名之后第 3 个数值 = 平均价。任一环节失败返回 None（cullsnap 沿用旧包）。"""
-    import re, urllib.request
+    详情页行级解析：<tr> 块 → 剥标签取行文本 → 名称前缀判品种（蛋鸡苗/淘汰鸡/鸡蛋）→
+    行内数字序列第 3 个 = 平均价（最低/最高/平均/前日/涨跌）。行级算法对任意表格
+    td/tr 变形稳健（v17.30 单元格保序法在 Actions 上解析失败，行级法本地实测通过）。
+    任一环节失败返回 None（cull 沿用旧包现值），并打印页面诊断供日志排查。"""
+    import re, gzip as _gzip, urllib.request, urllib.error, io
 
     def http_get(url, timeout=30):
         req = urllib.request.Request(url, headers={
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
             "Accept-Language": "zh-CN,zh;q=0.9",
+            "Referer": "http://www.cvonet.com/price/",
         })
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.read().decode("utf-8", "ignore")
+            raw = r.read()
+            if (r.headers.get("Content-Encoding") or "").lower() == "gzip":
+                raw = _gzip.GzipFile(fileobj=io.BytesIO(raw)).read()
+            return raw.decode("utf-8", "ignore")
 
     try:
-        lst = with_timeout(lambda: http_get("http://www.cvonet.com/price/"), 30)
+        lst = with_timeout(lambda: http_get("https://www.cvonet.com/price/"), 30)
         items = re.findall(r'href="[^"]*?detail/(\d+)\.html"[^>]*>\s*(\d{4})年(\d{1,2})月(\d{1,2})日全国蛋鸡市场价格日报', lst)
         if not items:
-            print("   ⚠️ cvonet 列表页未匹配到蛋鸡日报标题", flush=True)
+            print("   ⚠️ cvonet 列表页未匹配到蛋鸡日报标题（len=%d head=%r）" % (len(lst), lst[:150]), flush=True)
             return None
         best = max(items, key=lambda x: (int(x[1]), int(x[2]), int(x[3])))
-        det = with_timeout(lambda: http_get("http://www.cvonet.com/price/detail/%s.html" % best[0]), 30)
-        cells = [(m.start(), float(m.group(1))) for m in re.finditer(r'<td[^>]*>\s*([\d.]+)\s*</td>', det)]
+        det = with_timeout(lambda: http_get("https://www.cvonet.com/price/detail/%s.html" % best[0]), 30)
 
-        def avg_after(name):
-            idx = det.find(name)
-            if idx < 0:
-                return None
-            after = [v for (p, v) in cells if p > idx][:5]
-            return after[2] if len(after) >= 3 else None
+        def row_nums(row):
+            txt = re.sub(r'\s+', ' ', re.sub(r'<[^>]*>', ' ', row)).strip()
+            return txt, [float(x) for x in re.findall(r'\d+(?:\.\d+)?', txt)]
 
-        chick = avg_after("蛋鸡苗（元/羽）")
-        cull = avg_after("淘汰鸡（元/斤）")
-        egg = avg_after("鸡蛋（元/斤）")
+        vals = {}
+        for row in re.findall(r'<tr[\s\S]*?</tr>', det):
+            txt, nums = row_nums(row)
+            if len(nums) < 3:
+                continue
+            if "蛋鸡苗" in txt and "苗" not in vals:
+                vals["苗"] = nums[2]
+            elif "淘汰鸡" in txt and "淘" not in vals:
+                vals["淘"] = nums[2]
+            elif "鸡蛋" in txt and "苗" not in txt and "淘汰" not in txt and "蛋" not in vals:
+                vals["蛋"] = nums[2]
+        chick, cull, egg = vals.get("苗"), vals.get("淘"), vals.get("蛋")
         if not (chick and cull and egg):
-            print(f"   ⚠️ cvonet 表格解析不完整: 苗{chick} 淘{cull} 蛋{egg}", flush=True)
+            print("   ⚠️ cvonet 行解析不完整: 苗%s 淘%s 蛋%s | 诊断 len=%d has苗名=%s hasTD=%s head=%r"
+                  % (chick, cull, egg, len(det), "蛋鸡苗" in det, "<td" in det, det[:150]), flush=True)
             return None
         date = "%04d-%02d-%02d" % (int(best[1]), int(best[2]), int(best[3]))
         print(f"   🐔 cvonet 蛋鸡日报 {date}: 蛋鸡苗 {chick:.2f} 元/羽 | 淘汰鸡 {cull:.2f} 元/斤 | 鸡蛋 {egg:.2f} 元/斤", flush=True)
