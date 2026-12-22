@@ -3802,6 +3802,13 @@ function reversalAlert(){
   const chg=b.c/pb.c-1;
   const vAvg=bars.slice(i0-5,i0).reduce((s,x)=>s+(x.v||0),0)/5;
   const vRatio=vAvg>0?(b.v||0)/vAvg:0;
+  /* n140b: OI 维度（新浪日线 p=持仓；emKline p 同名；合成日线缺 p → isFinite 守卫跳过落回量能口径）
+     JD0 13年回测：低位+涨+减仓(空回补启动) n=126 +3日+1.06%/55%胜 +5日+0.98%/56%胜；低位+涨+增仓 n=72 +5日-0.75%（套保压制陷阱） */
+  const oi=b.p, oi0=pb.p;
+  if(isFinite(oi)&&isFinite(oi0)&&oi>0&&oi0>0&&pctile<20&&chg>=0.004){
+    if(oi<oi0*0.995) return {txt:'⚡空头回补启动候选：低位(250日分位'+pctile.toFixed(0)+'%)+涨+'+(chg*100).toFixed(1)+'%+持仓减'+((1-oi/oi0)*100).toFixed(1)+'%。低位区此象限历史+3日+1.1%/+5日+1.0%、胜率55%（JD0回测n=126）——比纯量能口径样本更大更稳；确认仍以锚/翻面线为准。'};
+    if(oi>oi0*1.005) return {txt:'低位增仓上涨为陷阱：历史此象限+5日-0.8%、胜率40%（JD0回测n=72），增仓=套保盘进场压制迹象，勿当启动信号追多。'};
+  }
   let txt=null;
   if(pctile<20&&chg>=0.01&&vRatio>=1.5){
     txt='⚡转折候选日：低位(250日分位'+pctile.toFixed(0)+'%)+放量'+vRatio.toFixed(1)+'×+大阳+'+(chg*100).toFixed(1)+'%。此形态历史上+10日均值+1.0%（JD0回测n=19，一年约1.5次），比结构锚提前2-4天——仅候选提示，确认仍以锚/翻面线为准。';
@@ -4989,7 +4996,7 @@ function renderStrategyInner(){
     if(_wb) FG.anchor.push(`<tr><td><b>📅 周线背景</b></td><td><span style="color:var(--faint);font-size:11px">${esc(_wb.txt)}——仅背景参考，不参与否决/评分/信号。</span></td></tr>`);
     /* n140: 转折预警观察层——领先形态纯提示，不参与否决/评分/信号/票箱 */
     const _ra=reversalAlert();
-    if(_ra&&_ra.txt) FG.anchor.push(`<tr><td><b>⚡ 转折预警</b></td><td><span style="color:var(--warn);font-size:11px">${esc(_ra.txt)}</span><br><span style="color:var(--faint);font-size:10px">n140 观察层：领先形态仅提前提示、样本量小(n=19/103)，非交易依据；确认层仍以日线结构锚+翻面线为准。</span></td></tr>`);
+    if(_ra&&_ra.txt) FG.anchor.push(`<tr><td><b>⚡ 转折预警</b></td><td><span style="color:var(--warn);font-size:11px">${esc(_ra.txt)}</span><br><span style="color:var(--faint);font-size:10px">n140 观察层：领先形态仅提前提示（量能n=19·OI n=126/72），非交易依据；确认层仍以日线结构锚+翻面线为准。</span></td></tr>`);
   }
   /* n25 方向总纲：四票汇总（趋势/量仓/供需各1票，动量过滤2票），净差取号→偏多/偏空/中性震荡（n94 三档+盘中锁定） */
   const bCls=BIAS.side.indexOf('偏多')>=0?C.up:(BIAS.side.indexOf('偏空')>=0?C.dn:'var(--dim)');
