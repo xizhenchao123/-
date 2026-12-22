@@ -190,8 +190,16 @@ async function acquireToken() {
     return c.access_token;
   }
   if (c && c.refresh_token) {
-    const r = await postForm('auth.tdx.com.cn', '/token', { grant_type: 'refresh_token', refresh_token: c.refresh_token, client_id: CLIENT_ID });
-    console.log('TOKEN_REFRESH_STATUS ' + r.code);
+    /* n141: 刷新层重试（对齐 n134 取数层口径）——auth.tdx.com.cn 对海外 runner 瞬时不稳：
+       12-22 run 51022577772 刷新 60s 超时单发即死、12-19 #32 ECONNRESET 同源。仅网络层失败(code=0)与 5xx 重试；
+       4xx=刷新令牌真失效（invalid_grant），重试无意义，直接落交互/交互失败分支 */
+    let r = null;
+    for (let i = 0; i <= 2; i++) {
+      if (i) { console.log('RETRY_REFRESH ' + i + '/2 ' + (i * 10) + 's 后重试'); await new Promise((res) => setTimeout(res, i * 10000)); }
+      r = await postForm('auth.tdx.com.cn', '/token', { grant_type: 'refresh_token', refresh_token: c.refresh_token, client_id: CLIENT_ID });
+      console.log('TOKEN_REFRESH_STATUS ' + r.code);
+      if (r.code === 200 || (r.code !== 0 && r.code < 500)) break;
+    }
     try {
       const j = JSON.parse(r.body);
       if (j.access_token) { saveTokenCache(j); console.log('TOKEN_REFRESH_OK'); return j.access_token; }
