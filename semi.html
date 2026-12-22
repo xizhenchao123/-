@@ -43,6 +43,7 @@
 <!-- n135: 否决计数限当日（2026-12-19，口径变更经用户批准）——detectFalseBreak 近50根窗口溢出到上一交易日尾盘的事件不再计入今日一票否决：分方向否决（诱多/诱空×≥2）与连续假突破兜底（合计≥3）均按北京时间当日过滤（fbLT/fbST/fbAllT），否决文案计数与所列时点同步限当日；异动风险扣分层维持全量事件+fmtTD日期标注不变（诚实展示、权重固定）；A.fbL/A.fbS 全量计数与打分链路零改动 -->
 <!-- n136: 傅海棠观察层·五句金律侧栏卡（2026-12-21，用户批准落地）——盘面/研判Tab新增「大行情金律」卡（class tm tj，n65教训：不放设置Tab）：五句金律逐条纯展示判定（低价格=现货vs市场盈亏参考3.40[12-07新浪行业口径静态常量]、低库存=注册仓单total==0代理△、负利润=现货−3.40、需求好=季节静态标签手动季度维护、高价差=|期现基差|>300点）+命中计数x/5+斤蛋盈亏标尺（3.0~4.6元/斤横条：盈亏参考3.40/模型成本[n105 eggCostOverride口径复用]/现货位置三点标注）；数据源全复用 F9现货avg/仓单wrsnap/S.live价，renderBasisSnap末尾同频重绘（typeof+try守卫，失败静默）；蛋鸡苗价/淘汰鸡价/玉米豆粕稳定源待接（renderFuLaws头注释留观察层接口，人工录入卡fCull/fFeed已有输入框）；打分/一票否决/信号链路零改动 -->
 <!-- n137: 观察层全自动升级（用户批准「都自动」）——①fetchFeedAuto 页面端直拉新浪主力连续 C0(玉米)/M0(豆粕) 日线（复用 jsonp 基建+JD0 同款写法）：动态成本线=锚3.90+2.25×[ΔC0/2000×0.62+ΔM0/2000×0.23]（Δ=收盘−2026-11月末校准收盘自动取日线，期货盘面口径），6h sessionStorage 缓存；②成本主线动态优先：金律卡「低价格/负利润」与 n105 利润窗口 _eggc 均改 dynCost 优先（无数据回退 3.40/override/3.90），标尺双线=行业参考3.40(金)+动态成本(蓝)；③fFeed 自动填入 dynFeed（n109 自动价哲学，可手动改）；④淘汰鸡价/蛋鸡苗价经终轮探测（生意社302/农业部pfsc SPA无公开API/鸡病专业网仅肉鸡）无免费稳定结构化源——fCull 保留人工录入如实标注；打分/一票否决/信号链路零改动 -->
+<!-- n140: 转折预警观察层（2026-12-22，用户批评"系统马后炮"）——确认层（结构锚3根单调+翻面线收盘确认）设计上滞后1-3天，属假转势期望代价（JD0回测：大阴次日内包反包n=105后5日-0.55%，抢跑期望为负）；本层填确认真空期：A低位放量大阳(250日分位<20%+涨≥1%+量≥5日均量1.5×,JD0回测n=19,+10日+1.01%)比锚提前2-4天提示候选+A0低位大阳无量降级提示(n=89,次日-0.19%)+V形次日回踩观察(昨跌≤-1%+今涨≥1%后的次日,n=103,次日均值-0.52%,回踩不破昨低=底部第二腿正常剧本)；纯只读计算不写LS不进打分/否决/信号/票箱，样本量小仅环境提示 -->
 <!-- n138: 大周期口径+淘鸡/苗价自动源（2026-12-21，用户反馈「淘鸡苗价还人工？大周期隔天就变不像大周期」）——①云端管线 v17.31：jd_cloud_fetch.py 加 fetch_cull_chick（现代畜牧网 cvonet 蛋鸡市场价格日报：列表页标题正则定位最新日报→详情页表格解析蛋鸡苗元/羽·淘汰鸡元/斤·鸡蛋元/斤平均价）→ 并入 jd_cloud_feed.json 包 cull 现值+cullHist 历史序列字段（hist 沿用合并上限400条同 v17.29 好数据不抹原则；原计划独立 cullsnap.json 因 PAT 无 workflow scope 改不了 workflow 文件放弃，并入本就 git add 的 OUT 包零 workflow 改动）；②页面 fetchCullSnap（1h缓存）→ _cullSnap → fillCullAuto 自动填 fCull + 大周期仪表苗-淘剪刀差；③大周期仪表（renderFuLaws 内新 section）：蛋价分位=JD0收盘近250日百分位（fetchCycleJD0 复用 ensureJD0Daily 存 _jd0Bars）+利润代理序列=JD0收盘/1000−动态成本回溯（_feedBars C0/M0 全序列按日对齐，基线2026-11-30固定）→ 20日均值+连续亏损天数+5/15日趋势+苗价/淘鸡10日斜率 → 周期位置标签（底部区域/低位修复/高位区域/高位回落/中位上行/中位下行/中位震荡）——全部长窗口口径，隔日不翻面（单日波动影响<5%）；仪表纯展示观察层，打分/一票否决/信号链路零改动 -->
 <!-- n128: 云端备份 HTTP 409 根治（2026-12-14 周一）——实测 GitHub Gist 是「gist 级写锁」：同一 gist 并发 PATCH 必 409（并发写不同文件名同样 409），冲突释放后立即重试即 200。页面备份有 4 个触发源（载入5s首推 / LS变更45s防抖 / 切后台冲刷 / 手动按钮）且同令牌多设备/多标签页会推同一个 gist → 并发写 → 持续 409 → 距上次成功超3天 → 每日弹「云端备份异常提醒」。修复四处：①页面内推送互斥（_ghInFlight/_ghPend，多触发源并发时合并为一次后续推送，消除自撞）；②409 专属退避重试（800/1600/3200/6400ms 共4次），重试耗尽后再读远端核对：若云端已是同一份数据（另一设备/标签页刚写完）视同成功，不误报失败；③内容哈希（ghBkHash，含 _date）——当日数据无变化则跳过写入，从源头减少并发写面；④n114 弹窗逻辑改为「动态验证」：距上次成功超3天或存在错误时先静默自愈一次，成功即不打扰，只在自愈仍失败（401/令牌永久错误，或临时错误且仍超3天无成功）才弹窗——根治「3天没开机就弹异常」误报。备份内容与打分/研判链路完全不动 -->
 <!-- n110: 云端自动备份——_BK_KEYS 全部 localStorage 数据自动静默备份到用户自己的 GitHub secret Gist：新增「☁️ 云端自动备份」设置卡（PAT 只存本机 LS ghBkToken，首次推送自动建 gist、之后 PATCH 同一 gist），触发=载入5s当日未推静默推一次+核心键LS.set后45s防抖推送（LS._hook）+切后台冲刷；恢复=拉gist→confirm→逐键写回→刷新；n91每日导出提醒改为仅在未配置云端时弹出 -->
@@ -3781,6 +3782,37 @@ function weeklyBg(){
   return {txt:'周线级背景：'+tag+'，本周'+(pct>=0?'+':'')+pct.toFixed(1)+'%'+(forming?'（进行中）':'（已收盘）')};
 }
 
+/* n140: 转折预警观察层——领先形态纯提示（JD0 13年日线回测口径，2026-12-22）
+   A 低位放量大阳：250日分位<20% + 收涨≥1% + 量≥5日均量×1.5 → 历史n=19，+10日+1.01%，比结构锚提前2-4天
+   A0 低位大阳无量：同位置同涨幅但量<1.5× → 历史n=89，次日均值-0.19%，诚实降级为回踩预备提示
+   V  V形次日：昨收跌≤-1%+今收涨≥1%构成V形后的交易日 → 历史n=103，次日均值-0.52%，回踩属正常剧本
+   口径与 trendAnchor 一致（只用已收盘bar，inComp 排除今日未完成根）；纯只读函数：不写LS、不写全局状态、
+   返回值仅供渲染，不进打分/否决/信号/票箱。样本量小（19/103），仅环境提示非交易依据 */
+function reversalAlert(){
+  const bars=S.bars&&S.bars.d?S.bars.d:[];
+  if(bars.length<260) return null;
+  const inComp=bars.length&&bjStr(new Date(bars[bars.length-1].t))===bjStr(bj());
+  const i0=inComp?bars.length-2:bars.length-1;   /* 最新已收盘bar索引 */
+  if(i0<260) return null;
+  const b=bars[i0], pb=bars[i0-1];
+  if(!(b&&pb&&isFinite(b.c)&&isFinite(pb.c))) return null;
+  const win=bars.slice(i0-249,i0).map(x=>x.c).filter(c=>isFinite(c));
+  if(win.length<100) return null;
+  const pctile=win.filter(c=>c<b.c).length/win.length*100;
+  const chg=b.c/pb.c-1;
+  const vAvg=bars.slice(i0-5,i0).reduce((s,x)=>s+(x.v||0),0)/5;
+  const vRatio=vAvg>0?(b.v||0)/vAvg:0;
+  let txt=null;
+  if(pctile<20&&chg>=0.01&&vRatio>=1.5){
+    txt='⚡转折候选日：低位(250日分位'+pctile.toFixed(0)+'%)+放量'+vRatio.toFixed(1)+'×+大阳+'+(chg*100).toFixed(1)+'%。此形态历史上+10日均值+1.0%（JD0回测n=19，一年约1.5次），比结构锚提前2-4天——仅候选提示，确认仍以锚/翻面线为准。';
+  }else if(pctile<20&&chg>=0.01){
+    txt='低位大阳但量未放大('+vRatio.toFixed(1)+'×<1.5×)：历史此类(n=89)次日均值-0.19%属回踩预备，不算启动信号；等下一次放量阳线再确认。';
+  }else if(pb.c/bars[i0-2].c-1<=-0.01&&chg>=0.01){
+    txt='V形反转(昨大跌+今大涨)次日：历史上此类后首日常规回踩（均值-0.52%，n=103），回踩不破昨低=底部第二腿正常剧本，破昨低则转势证伪。';
+  }
+  return {txt};
+}
+
 /* ---- 机会评级 A/B/C/D ---- */
 function gradeABCD(A){
   const g={ grade:'C', why:[] };
@@ -4955,6 +4987,9 @@ function renderStrategyInner(){
     /* n113: 周线背景层——纯提示，不参与否决/评分 */
     const _wb=weeklyBg();
     if(_wb) FG.anchor.push(`<tr><td><b>📅 周线背景</b></td><td><span style="color:var(--faint);font-size:11px">${esc(_wb.txt)}——仅背景参考，不参与否决/评分/信号。</span></td></tr>`);
+    /* n140: 转折预警观察层——领先形态纯提示，不参与否决/评分/信号/票箱 */
+    const _ra=reversalAlert();
+    if(_ra&&_ra.txt) FG.anchor.push(`<tr><td><b>⚡ 转折预警</b></td><td><span style="color:var(--warn);font-size:11px">${esc(_ra.txt)}</span><br><span style="color:var(--faint);font-size:10px">n140 观察层：领先形态仅提前提示、样本量小(n=19/103)，非交易依据；确认层仍以日线结构锚+翻面线为准。</span></td></tr>`);
   }
   /* n25 方向总纲：四票汇总（趋势/量仓/供需各1票，动量过滤2票），净差取号→偏多/偏空/中性震荡（n94 三档+盘中锁定） */
   const bCls=BIAS.side.indexOf('偏多')>=0?C.up:(BIAS.side.indexOf('偏空')>=0?C.dn:'var(--dim)');
