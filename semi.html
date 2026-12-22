@@ -6392,30 +6392,47 @@ function bindUI(){
     var sc=0; for(var i=0;i<f.length;i++) sc+=f[i].s;
     return {f:f,n:n,score:sc,tag:sc>=8?'产能收缩·中期偏多':sc<=-8?'产能扩张·中期偏空':'无共振·观望',tc:sc>=8?'var(--up)':sc<=-8?'var(--dn)':'var(--gold)'};
   }
-  function fudQuad(v){
+  function fudScoreAuto(g,v){   /* n144: 自动口径——月度数据未填时用价格分位/苗价斜率/淘价斜率代理（弱口径含需求与短期噪音），手填值存在则覆盖为精确档 */
+    var f=[],n=0,autoN=0;
+    if(v.henYoY!=null){n++;f.push({k:'存栏同比',val:v.henYoY+'%',s:v.henYoY<=-3?5:v.henYoY<-0.5?2.5:v.henYoY<0.5?0:v.henYoY<=3?-2.5:v.henYoY<=5?-3.5:-5});}
+    else if(g&&isFinite(g.pct)){autoN++;n++;f.push({k:'存栏代理(价分位250日)',val:g.pct+'%',s:g.pct<25?3:g.pct>75?-3:0});}
+    if(v.chick!=null){n++;f.push({k:'补栏同比',val:v.chick+'%',s:v.chick<=-5?4:v.chick<=-2?2:v.chick<2?0:v.chick<=5?-2:-4});}
+    else if(g&&isFinite(g.chickSl)){autoN++;n++;f.push({k:'补栏代理(苗价10日)',val:(g.chickSl>0?'+':'')+g.chickSl.toFixed(2),s:g.chickSl>0.05?-2:g.chickSl<-0.05?2:0});}
+    if(v.cullAge!=null){n++;f.push({k:'淘汰日龄',val:v.cullAge+'天',s:v.cullAge<500?4:v.cullAge<=540?0:-4});}
+    else if(g&&isFinite(g.cullSl)){autoN++;n++;f.push({k:'淘汰代理(淘价10日)',val:(g.cullSl>0?'+':'')+g.cullSl.toFixed(2),s:g.cullSl>0.05?2:g.cullSl<-0.05?-2:0});}
+    if(v.profit!=null){n++;f.push({k:'养殖利润',val:(v.profit>0?'+':'')+v.profit.toFixed(2),s:v.profit<=0?5:v.profit<0.3?0:v.profit<=0.6?-2.5:-5});}
+    var sc=0; for(var i=0;i<f.length;i++) sc+=f[i].s;
+    return {f:f,n:n,score:sc,autoN:autoN,tag:sc>=8?'产能收缩·中期偏多':sc<=-8?'产能扩张·中期偏空':'无共振·观望',tc:sc>=8?'var(--up)':sc<=-8?'var(--dn)':'var(--gold)'};
+  }
+  function fudQuad(v,g){   /* n144: act 判定支持自动代理（苗-淘剪刀差），手填优先 */
     if(v.profit==null) return {tag:'象限待判（利润未填且无自动代理）',tc:'var(--faint)'};
-    var act=(v.chick!=null&&(v.chick<=-2||v.chick>5))||(v.cullAge!=null&&(v.cullAge<500||v.cullAge>540))?( (v.chick!=null&&v.chick<=-2)||(v.cullAge!=null&&v.cullAge<500)?'收缩':'扩张'):'中性';
-    if(act==='中性') return {tag:'产能动作中性（补栏±2~5%内 且 日龄500~540）· 不定象限',tc:'var(--faint)'};
-    var hi=v.profit>0.3;
-    if(act==='收缩') return hi?{tag:'产能收缩×利润高 → 强势延续，不追空',tc:'var(--up)'}:{tag:'产能收缩×利润低 → 底部区，找多象限',tc:'var(--up)'};
-    return hi?{tag:'产能扩张×利润高 → 顶部区，找空象限',tc:'var(--dn)'}:{tag:'产能扩张×利润低 → 磨底去化中，不追多',tc:'var(--dn)'};
+    var hi=v.profit>0.3,act,src;
+    if(v.chick!=null||v.cullAge!=null){
+      act=((v.chick!=null&&v.chick<=-2)||(v.cullAge!=null&&v.cullAge<500))?'收缩':((v.chick!=null&&v.chick>5)||(v.cullAge!=null&&v.cullAge>540))?'扩张':'中性'; src='月度手填口径';
+    } else if(g&&(isFinite(g.chickSl)||isFinite(g.cullSl))){
+      var ext=(g.chickSl>0.05?1:0)+(g.cullSl<-0.05?1:0), con=(g.chickSl<-0.05?1:0)+(g.cullSl>0.05?1:0);
+      act=ext>con?'扩张':con>ext?'收缩':'中性'; src='苗-淘价代理口径（10日斜率）';
+    } else return {tag:'象限待判（无手填且苗-淘序列不足）',tc:'var(--faint)'};
+    if(act==='中性') return {tag:'产能动作中性（'+src+'）· 不定象限',tc:'var(--faint)'};
+    if(act==='收缩') return hi?{tag:'产能收缩×利润高 → 强势延续，不追空（'+src+'）',tc:'var(--up)'}:{tag:'产能收缩×利润低 → 底部区，找多象限（'+src+'）',tc:'var(--up)'};
+    return hi?{tag:'产能扩张×利润高 → 顶部区，找空象限（'+src+'）',tc:'var(--dn)'}:{tag:'产能扩张×利润低 → 磨底去化中，不追多（'+src+'）',tc:'var(--dn)'};
   }
   function fudGate(v,sc){
     var L=[];
     try{ L.push({n:'L1 宏观·饲料链',ok:!!(window._feedAuto&&!window._feedAuto.err&&window._feedAuto.corn),t:window._feedAuto&&window._feedAuto.corn?('C0 '+window._feedAuto.corn+' / M0 '+window._feedAuto.soy):'C0/M0 未载入'}); }catch(_e){ L.push({n:'L1 宏观·饲料链',ok:false,t:'C0/M0 未载入'}); }
-    L.push({n:'L2 产能·傅氏',ok:sc.n>=2,t:sc.n>=2?(sc.f.map(function(x){return x.k+' '+x.s+'分'}).join(' · ')+' → '+sc.tag):('月度数据未填（'+sc.n+'/4 因子）')});
+    L.push({n:'L2 产能·傅氏',ok:sc.n>=3,t:sc.n>=3?(sc.f.map(function(x){return x.k+' '+x.s+'分'}).join(' · ')+' → '+sc.tag):('自动代理不足（'+sc.n+'/4 因子：需 JD0 分位+苗价+淘价+利润链就绪）')});
     try{ var bt=document.getElementById('basisSnapTxt'); L.push({n:'L3 季节·估值',ok:!!(bt&&bt.textContent.indexOf('未载入')<0),t:(bt&&bt.textContent.indexOf('未载入')<0)?'基差/月差/仓单快照就绪':'基差快照未载入'}); }catch(_e){ L.push({n:'L3 季节·估值',ok:false,t:'基差快照未载入'}); }
     try{ L.push({n:'L4 盘面·时机',ok:typeof dailyBehind==='function'?!dailyBehind():false,t:typeof dailyBehind==='function'?!dailyBehind()?'日线锚就绪（结论见方向总纲/研判卡）':'日线落后于最新交易日':'日线锚函数未载入'}); }catch(_e){ L.push({n:'L4 盘面·时机',ok:false,t:'日线锚未载入'}); }
     var okN=0; for(var i=0;i<L.length;i++) if(L[i].ok) okN++;
     var head; if(okN>=L.length) head='🟢 五层漏斗齐备（L1-L4 系统层全过，L5 人工纪律自查）——「任何一层不过关就不开仓」'; else head='🟡 漏斗 '+okN+'/4 过：先补齐黄灯层再谈开仓';
     return {L:L,okN:okN,all:okN>=L.length,head:head};
   }
-  function fudFunnelHtml(){
-    var v=fudFromDom(),sc=fudScore(v),qd=fudQuad(v),fg=fudGate(v,sc);
+  function fudFunnelHtml(g){
+    var v=fudFromDom(),sc=fudScoreAuto(g,v),qd=fudQuad(v,g),fg=fudGate(v,sc);
     var rows=''; for(var i=0;i<fg.L.length;i++){ var l=fg.L[i]; rows+='<div style="font-size:11px;line-height:1.7">'+(l.ok?'🟢':'🟡')+' <b>'+l.n+'</b>：'+l.t+'</div>'; }
     var fac=''; for(var i=0;i<sc.f.length;i++){ var x=sc.f[i]; fac+=(i?' · ':'')+x.k+' <b style="color:'+(x.s>0?'var(--up)':x.s<0?'var(--dn)':'var(--faint)')+'">'+(x.s>0?'+':'')+x.s+'</b>('+x.val+')'; }
     return '<div style="margin-top:8px;border-top:1px dashed var(--line);padding-top:8px">'
-      +'<div style="font-size:11px;color:var(--faint);margin-bottom:4px">傅氏产能层 n143（五层漏斗：宏观排雷→产能定方向→季节定合约→估值定值不值得→盘面定进出，风控定能不能活）——月度数据于每月卓创/钢联/芝华月报发布后在表单区手填，自动持久化</div>'
+      +'<div style="font-size:11px;color:var(--faint);margin-bottom:4px">傅氏产能层 n144（五层漏斗：宏观排雷→产能定方向→季节定合约→估值定值不值得→盘面定进出，风控定能不能活）——全自动口径：存栏→蛋价250日分位代理、补栏→苗价10日斜率、淘汰→淘价10日斜率、利润→现货−动态成本（云端数据链就绪即亮灯，无需人工输入）；月报精确数据（存栏同比/补栏同比/淘汰日龄）手填后自动覆盖为精确档（可选增强）</div>'
       +(fg.head?'<div style="font-size:12px;font-weight:700;margin-bottom:4px;color:'+(fg.all?'var(--up)':'var(--gold)')+'">'+fg.head+'</div>':'')
       +rows
       +'<div style="font-size:11px;line-height:1.7;margin-top:5px">四因子分 <b style="color:'+sc.tc+'">'+(sc.score>0?'+':'')+sc.score+'</b>（'+sc.tag+'）：'+(fac||'未填任何因子')+'</div>'
@@ -6434,7 +6451,7 @@ function bindUI(){
       +'蛋价分位 <b style="color:var(--txt)">'+g.pct+'%</b>（JD0近250日）· 利润代理20日均值 <b style="color:'+(g.p20>=0?'var(--up)':'var(--dn)')+'">'+(g.p20>=0?'+':'')+g.p20.toFixed(2)+'</b> 元/斤 · 连续亏损 <b style="color:'+(g.neg>0?'var(--dn)':'var(--txt)')+'">'+g.neg+'</b> 天'
       +'<br>苗-淘剪刀差：苗 <b style="color:var(--txt)">'+f2(g.chickNow)+'</b> 元/羽（10日 '+sl(g.chickSl)+'）· 淘 <b style="color:var(--txt)">'+f2(g.cullNow)+'</b> 元/斤（10日 '+sl(g.cullSl)+'）→ '+sup
       +'<br>口径：利润代理=JD0期货折算−动态成本（校准日2026-11-30，期货含远期预期）；序列 '+g.n+' 根（至 '+g.lastD+'）。周期位置是产能阶段参考，非即时买卖信号</div>'
-      +fudFunnelHtml()
+      +fudFunnelHtml(g)
       +'</div>';
   }
   async function fetchCycleJD0(){   /* n138: 大周期仪表 JD0 日线（复用 ensureJD0Daily 拉取与缓存，_jd0Bars 全局复用） */
