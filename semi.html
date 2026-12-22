@@ -4997,6 +4997,45 @@ function renderStrategyInner(){
     /* n140: 转折预警观察层——领先形态纯提示，不参与否决/评分/信号/票箱 */
     const _ra=reversalAlert();
     if(_ra&&_ra.txt) FG.anchor.push(`<tr><td><b>⚡ 转折预警</b></td><td><span style="color:var(--warn);font-size:11px">${esc(_ra.txt)}</span><br><span style="color:var(--faint);font-size:10px">n140 观察层：领先形态仅提前提示（量能n=19·OI n=126/72），非交易依据；确认层仍以日线结构锚+翻面线为准。</span></td></tr>`);
+    const _hn=holidayNotice(); if(_hn&&_hn.txt) FG.anchor.push(`<tr><td><b>🗓 节假日</b></td><td><span style="color:var(--warn);font-size:11px">${esc(_hn.txt)}</span></td></tr>`);
+  /* n142: 节前倒计时（2026-12-22，用户提节假日影响）——纯观察提示，打分/否决/信号零改动。
+     休市段=连续周末+法定假日合并；剩余交易日≤5 且休市≥3 自然日才提示（单日补休不刷存在感）。
+     鸡蛋为无夜盘日盘品种，春节/国庆跳空风险显著；JD2702 为节后合约（n115 季节性价差先例）。
+     依赖全局 TRADING_HOLIDAYS/isTDay/tradingDaysBetween（n131 已提为全局）。 */
+  function holidayNotice(nowStr){
+    try{
+      const today=nowStr||bjStr(bj());
+      if(!today) return null;
+      let d=new Date(Date.parse(today+'T12:00:00+08:00'));
+      if(isNaN(d.getTime())) return null;
+      const step=(dt)=>{ const x=new Date(dt.getTime()); x.setUTCDate(x.getUTCDate()+1); return x; };
+      const ds=(dt)=>{ const y=dt.getUTCFullYear(),m=dt.getUTCMonth()+1,dd=dt.getUTCDate(); return y+'-'+(m<10?'0'+m:m)+'-'+(dd<10?'0'+dd:dd); };
+      let cur=step(d);
+      for(let i=0;i<400;i++){
+        if(!isTDay(ds(cur))){
+          const s0=ds(cur);
+          let e0=s0, c2=new Date(Date.parse(s0+'T12:00:00+08:00'));
+          for(let k=0;k<400;k++){ const nx=step(c2),nd=ds(nx); if(!isTDay(nd)){ e0=nd; c2=nx; } else break; }
+          const holIn=Array.from(TRADING_HOLIDAYS).filter(h=>h>=s0&&h<=e0).sort();
+          if(holIn.length){
+            const span=Math.round((Date.parse(e0+'T12:00:00+08:00')-Date.parse(s0+'T12:00:00+08:00'))/86400000)+1;
+            if(span>=3){
+              const nDays=tradingDaysBetween(today,s0);
+              if(nDays===0) return null;          /* 已在休市段——顶栏休市灰条负责 */
+              if(nDays>5) return null;            /* 更远的段只会更长，直接停 */
+              const mp=[['02-','春节'],['04-','清明'],['05-','劳动节'],['06-','端午'],['09-','中秋'],['10-','国庆'],['01-','元旦']];
+              const name=(mp.find(p=>holIn[0].indexOf(p[0])===5)||['','法定假日'])[1];
+              const isCNY=name==='春节';
+              return {txt:'🗓 距'+name+'休市还有'+nDays+'个交易日（'+s0+'起约'+span+'天）——长假跳空风险，节前慎持重仓'+(isCNY?'；JD2702 为节后合约，休市约9天+节后消费塌陷的定价风险，注意移仓/减仓（季节性价差见换月提示）':'')+'。（n142 观察提示）', days:nDays, name:name};
+            }
+          }
+          cur=new Date(Date.parse(e0+'T12:00:00+08:00'));   /* 段不合格，跳到段尾继续找 */
+        }
+        cur=step(cur);
+      }
+      return null;
+    }catch(e){ return null; }
+  }
   }
   /* n25 方向总纲：四票汇总（趋势/量仓/供需各1票，动量过滤2票），净差取号→偏多/偏空/中性震荡（n94 三档+盘中锁定） */
   const bCls=BIAS.side.indexOf('偏多')>=0?C.up:(BIAS.side.indexOf('偏空')>=0?C.dn:'var(--dim)');
