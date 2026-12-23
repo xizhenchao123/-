@@ -4488,7 +4488,12 @@ function renderPanels(){
     let mtf,cls;
     if(dT==='down'&&hT==='up'){ mtf='日线下跌 + 60分钟上涨 → 判定为<b>下跌趋势里的反弹</b>，不是反转；大周期压制小周期，反弹至日线压力区易再受阻，做多需日线率先止跌企稳。'; cls='var(--warn)'; }
     else if(dT==='up'&&hT==='down'){ mtf='日线上涨 + 60分钟下跌 → 判定为<b>上涨趋势里的回调</b>，不是反转；大周期支撑小周期，回调至日线支撑区缩量企稳后仍偏多对待。'; cls='var(--warn)'; }
-    else if(dT===hT&&dT!=='range'){ mtf=dT==='up'?'日线与60分钟同向向上 → <b>多周期共振偏多</b>，顺势回踩做多胜率更高，注意不追高。':'日线与60分钟同向向下 → <b>多周期共振偏空</b>，反弹至压力位承压做空胜率更高，注意不追空。'; cls='var(--ok)'; }
+    else if(dT===hT&&dT!=='range'){ /* n146: 回测否定"共振=顺势胜率更高"——JD0 13年回测结构标签up后5日−0.35%/46%胜(n=704)、down后5日+0.58%/47%胜(n=779)，蛋鸡均值回归强、结构确认常在短期拐点，原文案方向性误导 */
+      mtf=dT==='up'
+        ?'日线与60分钟同向向上 → 结构上行确认。<b>后验提示（JD0 13年回测 n=704）：结构确认日常在短期高位，标签后5日均值 −0.35%/胜率46%、10日 −0.70%/40%——追多为负edge</b>。顺势单等回踩缩量企稳再进、不追高；持仓有利润按纪律持有，新开仓需量仓票配合。'
+        :'日线与60分钟同向向下 → 结构下行确认。<b>后验提示（n=779）：结构确认日常在短期低位，标签后5日均值 +0.58%/47%、10日 +0.98%/52%——杀跌追空同样负edge（蛋鸡均值回归强）</b>。空单等反弹至压力位再试、不杀跌；若处低位区且持仓异动，n140/n145 低位预警优先于本标签。';
+      cls='var(--warn)';
+    }
     else if(dT==='range'){ mtf=`日线震荡${hT==='up'?'、60分钟偏强':hT==='down'?'、60分钟偏弱':''} → 以<b>区间思路</b>对待：下沿支撑试多、上沿压力试空，突破区间并放量确认才升级为趋势单。`; cls='var(--dim)'; }
     else { mtf='60分钟震荡、日线有方向 → <b>小周期等待大周期方向确认</b>，此时信号质量一般，建议降仓位或观望。'; cls='var(--dim)'; }
     $('mtfBody').innerHTML=`<span style="color:${cls}">⇅ 多周期解读：</span>${mtf}`;
@@ -5005,7 +5010,7 @@ function renderStrategyInner(){
     alignHtml=`<tr><td colspan="2" style="background:rgba(240,180,41,.12);border:1px solid var(--warn);border-radius:6px;padding:6px 10px"><b style="color:var(--warn)">⚠️ 逆势日</b>　<span style="color:var(--txt)">今日${BIAS.side}与 日线结构${taTxt} 相反——更可能是趋势中的回调/反弹而非转势（参照 10-27：日线结构↑+当日偏空，次日即放量收复）。建议降仓或观望，若做则严格短线止损，勿把回调单扛成趋势单。</span></td></tr>`;
   }
   if(TA){
-    FG.anchor.push(`<tr><td><b>🧭 日线结构锚</b></td><td><b style="color:${taCls};font-size:13px">${taTxt}</b>${TA.soft?'　<span style="color:var(--warn);font-size:11px">〔n112 滞后确认：单日松动黄牌，连续两日才降级〕</span>':''}　<span style="color:var(--faint);font-size:11px">${esc(TA.why[0])}；MA5斜率 ${TA.maSlope>0?'+':''}${TA.maSlope.toFixed(1)}。开盘锁定，盘中不翻——为下方日内票提供趋势语境。</span></td></tr>`);
+    FG.anchor.push(`<tr><td><b>🧭 日线结构锚</b></td><td><b style="color:${taCls};font-size:13px">${taTxt}</b>${TA.soft?'　<span style="color:var(--warn);font-size:11px">〔n112 滞后确认：单日松动黄牌，连续两日才降级〕</span>':''}　<span style="color:var(--faint);font-size:11px">${esc(TA.why[0])}；MA5斜率 ${TA.maSlope>0?'+':''}${TA.maSlope.toFixed(1)}。开盘锁定，盘中不翻——为下方日内票提供趋势语境。</span><div style="color:var(--faint);font-size:11px;margin-top:4px">〔n146 标签后验速览·JD0 13年回测〕${taDir==='up'?'结构↑确认后5日均值 −0.35%/胜率46%（n=704）：确认常在短期高位，追多负edge，顺势等回踩；':taDir==='down'?'结构↓确认后5日均值 +0.58%/胜率47%（n=779）：确认常在短期低位，追空负edge，防均值回归反弹；':'结构→区间后5日 −0.21% 无方向edge（n=716，|收益|中位1.89%与方向标签持平）：横向是三个标签里最诚实的——区间上下沿打法+突破放量确认，不硬猜方向。'}结构标签=状态描述非方向预测，隔夜方向以总纲+量仓供需票为准。</div></td></tr>`);
     /* n113: 周线背景层——纯提示，不参与否决/评分 */
     const _wb=weeklyBg();
     if(_wb) FG.anchor.push(`<tr><td><b>📅 周线背景</b></td><td><span style="color:var(--faint);font-size:11px">${esc(_wb.txt)}——仅背景参考，不参与否决/评分/信号。</span></td></tr>`);
@@ -5143,6 +5148,11 @@ function renderStrategyInner(){
     }
     $('biasWhy').innerHTML=BIAS.votes.length?BIAS.votes.map(v=>'『'+esc(v[0])+'』'+esc(v[1])).join('；')+'。<br>':'';
     $('biasWhy').innerHTML+='方向倾向=既有信号的透明加总（量化参考，非预测非指令）；能否开仓以"策略"Tab行情定性＋一票否决为准。';
+    /* n146: 用户质疑"总纲总不准"——总纲口径分层说明+结构标签后验速览（JD0 13年回测，backtest_trend.js 2026-12-23） */
+    {
+      const _d=taDir==='up'?'结构↑后5日 −0.35%/46%胜(n=704)':(taDir==='down'?'结构↓后5日 +0.58%/47%胜(n=779)——均值回归常兑现':'结构→后5日 −0.21% 无方向edge(n=716)——横向标签最诚实');
+      $('biasWhy').innerHTML+='<br><span style="color:var(--faint);font-size:11px">〔n146 口径分层〕今日总纲=日内行为票（5分钟动量，当日盘口语境非隔夜预测）；🧭结构=日线状态描述（'+_d+'）；隔夜/波段方向=总纲+量仓供需+基差估值综合。结构标签与日内票偶尔打架属正常分层，不是系统自相矛盾。</span>';
+    }
     } /* n63b 修复#3: else 分支闭合——否决接管时跳过常规横幅写入 */
     /* n51a: 今日适宜度——前日涨跌幅口径（扩样回测核心：适宜日 vs 观望日 期望差 5-10 点/笔）。
        口径与 intradayBP 一致：|前日涨跌|≥0.5% 顺势积极日；否则若 3日累计|≥1.5% 单边动量降权日；两者皆无 → 观望日。 */
