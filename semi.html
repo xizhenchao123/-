@@ -3812,6 +3812,18 @@ function reversalAlert(){
     if(oi<oi0*0.995) return {txt:'⚡空头回补启动候选：低位(250日分位'+pctile.toFixed(0)+'%)+涨+'+(chg*100).toFixed(1)+'%+持仓减'+((1-oi/oi0)*100).toFixed(1)+'%。低位区此象限历史+3日+1.1%/+5日+1.0%、胜率55%（JD0回测n=126）——比纯量能口径样本更大更稳；确认仍以锚/翻面线为准。'};
     if(oi>oi0*1.005) return {txt:'低位增仓上涨为陷阱：历史此象限+5日-0.8%、胜率40%（JD0回测n=72），增仓=套保盘进场压制迹象，勿当启动信号追多。'};
   }
+  /* n145: 启动次日跟踪——昨日(i0-1)曾处低位+大涨（候选/确认日），今日分位随价抬升跳过20%主口径阈值致静默（12-22实测：昨日分位3%→今日21%），恰是最需警示的一天无提示。
+     跟踪口径：i0-1 分位<20% 且涨≥1% → 今日按 OI 方向延续警示（不改 n=126/72 主口径，仅状态跟踪） */
+  if(pctile>=20&&isFinite(oi)&&isFinite(oi0)&&oi>0&&oi0>0){
+    const win1=bars.slice(i0-250,i0-1).map(x=>x.c).filter(c=>isFinite(c));
+    const p1=win1.length>=100?win1.filter(c=>c<pb.c).length/win1.length*100:null;
+    const chg1=pb.c/bars[i0-2].c-1;
+    if(p1!==null&&p1<20&&chg1>=0.01){
+      const low=isFinite(pb.l)?pb.l:pb.c;
+      if(oi>oi0*1.005) return {txt:'⚠启动次日·增仓反扑：昨日低位(分位'+p1.toFixed(0)+'%)大涨'+(chg1*100).toFixed(1)+'%、今日持仓再增'+((oi/oi0-1)*100).toFixed(1)+'%——套保陷阱跟踪（同象限历史+5日-0.8%/胜率40%，n=72邻近口径），次日回踩均值-0.52%(n=103)是常态剧本；守启动日低点'+low.toFixed(0)+'则候选未灭，破则转势证伪、勿抄底。'};
+      return {txt:'空回补启动次日跟踪：昨日低位(分位'+p1.toFixed(0)+'%)大涨'+(chg1*100).toFixed(1)+'%、今日持仓'+(oi<oi0*0.995?'减':'持平')+'——历史次日回踩均值-0.52%(n=103)属常态；守启动日低点'+low.toFixed(0)+'则候选仍有效，破则证伪。'};
+    }
+  }
   let txt=null;
   if(pctile<20&&chg>=0.01&&vRatio>=1.5){
     txt='⚡转折候选日：低位(250日分位'+pctile.toFixed(0)+'%)+放量'+vRatio.toFixed(1)+'×+大阳+'+(chg*100).toFixed(1)+'%。此形态历史上+10日均值+1.0%（JD0回测n=19，一年约1.5次），比结构锚提前2-4天——仅候选提示，确认仍以锚/翻面线为准。';
