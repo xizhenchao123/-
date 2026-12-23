@@ -1,8 +1,10 @@
-/* wr_daily_fetch.js — 鸡蛋仓单快照自动化管线（n109 + n127f env化 + n127g 内置留痕）
+/* wr_daily_fetch.js — 鸡蛋仓单快照自动化管线（n109 + n127f env化 + n127g 内置留痕 + n148 合约切换）
    每日随现货任务运行：TDX F9 仓单日报序列 → wrsnap.json → 推送 GitHub Pages
+   n148: 盯防合约 JD2701→JD2702（现主力）——2701 已交割完毕 F9 不再产出，1 月起 2702 注册启动必须能被管线抓到；
+         NO_DATA 判定加固（无「详细结果:」同样降级正常，防 F9 对 2702 返回无数据文本时解析段裸崩染红 workflow）
    用法：node wr_daily_fetch.js   （需禁用沙箱联网；复用 .tdx_token.json，由 spot18 管线先行刷新）
    云端：SPOT18_WORK=checkout目录 GITHUB_TOKEN=Secrets.GHTOKEN 自动适配
-   FINAL: WR_PUSHED / WR_NO_CHANGE / FETCH_FAILED / PARSE_FAILED / PUSH_FAILED / NEED_INTERACTIVE_AUTH */
+   FINAL: WR_PUSHED / WR_NO_CHANGE / WR_NO_DATA / FETCH_FAILED / PARSE_FAILED / PUSH_FAILED / NEED_INTERACTIVE_AUTH */
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
@@ -12,8 +14,8 @@ const TOKEN_FILE = path.join(WORK, '.tdx_token.json');
 const GH_TOKEN_FILE = path.join(WORK, '.ghtoken');
 const OWNER = 'xizhenchao123', REPO = '-', BRANCH = 'main', PATH = 'wrsnap.json';
 const GH_TOKEN = process.env.GITHUB_TOKEN;
-const QUERY = 'JD2701 鸡蛋期货注册仓单：厂库标准仓单日度序列（仓单日报，最新日期与总量）';
-const WARN_TXT = '当前零仓单=无交割压制，空头无需逼仓担忧；2701已临近交割月，若出现每日数十张以上的连续快速注册=现货供给压力预警信号，需盯住';
+const QUERY = 'JD2702 鸡蛋期货注册仓单：厂库标准仓单日度序列（仓单日报，最新日期与总量）';
+const WARN_TXT = '当前零仓单=无交割压制，空头无需逼仓担忧；2701已交割完毕（12-04前曾有零星注册后归零），2702为现主力，若出现每日数十张以上的连续快速注册=交割压制/现货供给压力预警信号，需盯住';
 
 /* 内置留痕（同 spot18_oauth_fetch.js） */
 const PATROL_LOG = path.join(WORK, 'spot_patrol_log.jsonl');
@@ -73,14 +75,17 @@ function fmtD(y) { return y.slice(0, 4) + '-' + y.slice(4, 6) + '-' + y.slice(6,
   if (call.code !== 200) { console.log('FINAL FETCH_FAILED call HTTP ' + call.code + ' body=' + String(call.body).slice(0, 300)); patrolLog('WR_FETCH_FAILED','call HTTP '+call.code); process.exit(4); }   /* n127l: 打 body 前300字符定位 TDX 400 根因 */
   let j; try { j = sseJson(call.body); } catch (e) { console.log('FINAL FETCH_FAILED SSE ' + call.body.slice(0, 200)); patrolLog('WR_FETCH_FAILED','SSE解析'); process.exit(4); }
   const text = j && j.content && j.content[0] && j.content[0].text || '';
-  if (!text || text.indexOf('仓单') < 0) { console.log('FINAL WR_NO_DATA（TDX 源当前无仓单数据——鸡蛋长期零仓单属常态，线上快照保留不覆盖，视为正常）'); patrolLog('WR_NO_DATA','TDX无仓单数据零仓单常态',{wr:'NO_DATA'}); process.exit(0); }   /* n127p: 降级为正常——防长期零仓单把 workflow 天天染红 */
+  if (!text || text.indexOf('仓单') < 0 || text.indexOf('详细结果:') < 0) { console.log('FINAL WR_NO_DATA（TDX 源当前无仓单数据序列——零仓单属常态，线上快照保留不覆盖，视为正常）'); patrolLog('WR_NO_DATA','TDX无仓单数据零仓单常态',{wr:'NO_DATA'}); process.exit(0); }   /* n127p+n148: 降级为正常——防长期零仓单/合约切换过渡期把 workflow 天天染红 */
 
-  /* 解析：找最新日期行与总量，取最后5天序列（零仓单也正常保留，源稀疏） */
-  const dj = text.indexOf('详细结果:');
-  const res = JSON.parse(text.slice(dj + 5).trim());
-  const set = res.result_sets[0];
-  const cols = set.columns;
-  const rows = set.data || set.rows || [];
+  /* 解析：找最新日期行与总量，取最后5天序列（零仓单也正常保留，源稀疏）；n148: 解析兜底——列结构变化时优雅退出保留旧快照 */
+  let res, set, cols, rows;
+  try {
+    const dj = text.indexOf('详细结果:');
+    res = JSON.parse(text.slice(dj + 5).trim());
+    set = res.result_sets[0];
+    cols = set.columns;
+    rows = set.data || set.rows || [];
+  } catch (e) { console.log('FINAL PARSE_FAILED 解析异常 ' + e.message.slice(0, 120) + '——线上快照保留不覆盖'); patrolLog('WR_PARSE_FAILED','解析异常'+e.message.slice(0,60)); process.exit(4); }
   if (!rows.length) { console.log('FINAL PARSE_FAILED 未找到date序列'); patrolLog('WR_PARSE_FAILED','未找到date序列'); process.exit(4); }
 
   const dIdx = cols.indexOf('trade_date');
