@@ -1,0 +1,43 @@
+name: jd-backfill
+
+# 一次性历史回填：鸡蛋现货日度（生意社）+ 玉米C0/豆粕M0主力连续日线
+# 手动触发；产物 backfill/*.csv 自提交进仓库
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: jd-backfill
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 安装依赖（akshare）
+        run: pip install --quiet "akshare>=1.15"
+
+      - name: 回填 现货日度 + 主力日线
+        run: python scripts/jd_backfill.py
+
+      - name: 提交 backfill 产物
+        run: |
+          git config user.name  "jd-cloud-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add backfill/
+          if git diff --cached --quiet; then
+            echo "无产物，跳过提交"
+          else
+            git commit -m "jd-backfill: $(date -u +'%F %T') UTC 回填现货日度/主力日线"
+            git push
+          fi
