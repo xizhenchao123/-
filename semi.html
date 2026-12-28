@@ -6244,7 +6244,7 @@ function bindUI(){
         +(_autoSnap&&_autoSnap.rankErr?('　<b style="color:var(--warn)">⚠ 自动抓取: '+_autoSnap.rankErr+'，已回退快照</b>'):'')
         +'　<span style="color:var(--faint)">'+(AR?'东财镜像·大商所口径':'快照 '+RANKSNAP.date+'，交易所排行（F9）')+'</span>';
     }
-    if(typeof renderFuLaws==='function'){ try{ renderFuLaws(); }catch(e){} }   /* n136: 金律观察卡随基差快照同频重绘（纯展示，失败静默不影响主链路） */
+    if(typeof renderFuLaws==='function'){ try{ renderFuLaws(); }catch(e){ console.warn('[n148] 金律卡渲染失败（不影响主链路）:',e&&e.message); } }   /* n136: 金律观察卡随基差快照同频重绘（纯展示，失败静默不影响主链路）；n148: 静默吞错改控制台留痕，避免再出现仪表无声消失数日不可诊断 */
   }
   /* n136→n137: 傅海棠五句金律观察卡渲染——纯展示判定（低价格/低库存/负利润/需求好/高价差），数据全复用页面已有源（F9现货avg/仓单wrsnap/S.live价），
      不进打分/一票否决/信号链路。n137 升级：成本主线改「动态饲料期货口径」（window._feedAuto.dynCost=n105锚3.90+C0/M0增量，校准日自动取2026-11月末收盘），
