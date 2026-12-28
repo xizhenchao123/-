@@ -1,0 +1,68 @@
+name: jd-feed-guard
+
+# 兑底守护：jd-cloud-feed 的 cron 在 GitHub 侧长期被延迟 6~7.5 小时执行（实测 2026-12-23~25：
+# 槽位 01:20/02:30/05:20/07:10 UTC 实际 07:2x/09:2x/12:2x/14:4x 才跑），导致上午开盘时
+# jd_cloud_feed.json 还是前一交易日的包。本任务按时检查 fetchedAt 是否为今天（北京时间）：
+# 不是 → 补跑一次抓取。与 jd-cloud-feed 同 concurrency 组，排队执行不互踩。
+
+on:
+  schedule:
+    - cron: '40 1 * * 1-5'   # 北京 09:40 开盘后兑底
+    - cron: '30 7 * * 1-5'   # 北京 15:30 收盘后兑底
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: jd-cloud-feed
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 新鲜度检查（fetchedAt 是否为今天·北京时间）
+        id: fresh
+        run: |
+          TODAY=$(TZ=Asia/Shanghai date +%F)
+          if [ -f jd_cloud_feed.json ]; then
+            FA=$(python3 -c "import json;print(json.load(open('jd_cloud_feed.json')).get('fetchedAt','')[:10])")
+          else
+            FA="missing"
+          fi
+          echo "today=$TODAY fetchedAt=$FA"
+          if [ "$FA" = "$TODAY" ]; then
+            echo "stale=false" >> $GITHUB_OUTPUT
+          else
+            echo "stale=true" >> $GITHUB_OUTPUT
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.fresh.outputs.stale == 'true'
+        with:
+          python-version: '3.11'
+
+      - name: 安装依赖（akshare）
+        if: steps.fresh.outputs.stale == 'true'
+        run: pip install --quiet "akshare>=1.15"
+
+      - name: 抓取 现货 + 饲料成本
+        if: steps.fresh.outputs.stale == 'true'
+        run: python scripts/jd_cloud_fetch.py
+
+      - name: 提交 jd_cloud_feed.json
+        if: steps.fresh.outputs.stale == 'true'
+        run: |
+          git config user.name  "jd-cloud-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add jd_cloud_feed.json
+          if git diff --cached --quiet; then
+            echo "数据无变化，跳过提交"
+          else
+            git commit -m "feed-guard: $(date -u +'%F %T') UTC 兑底刷新"
+            git push
+          fi
