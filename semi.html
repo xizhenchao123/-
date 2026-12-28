@@ -3625,10 +3625,10 @@ function biasSummary(A,BP){
         /* n94b: 反向净差≥1 即可翻面（用户拍板放宽自≥2，解决「早盘定调、午后真转向仍显示旧结论」的僵化）；
            但反向读数须持续≥15分钟（3根5m bar）才执行翻面——去抖防量仓票/60m未收盘bar在边界上把定调打回来又打回去 */
         const _opp=-_ld, _now=Date.now();
-        if(_lk.cand!==_opp){ _lk.cand=_opp; _lk.ts=_now; LS.set('biasLock',_lk); }
+        if(_lk.cand!==_opp){ _lk.cand=_opp; _lk.ts=_now; side=_lk.side; locked=true; LS.set('biasLock',_lk); }   /* n150: 武装帧也锁显示（原缺陷：净差反转第一帧直接显示反向rawSide，去抖未体现在显示上） */
         else if(_now-(_lk.ts||0)>=15*60*1000){
           if((_lk.flips||0)>=1){ side='中性震荡'; _lk.side=null; _lk.chop=true; _lk.cand=null; _chop94=true; LS.set('biasLock',_lk); }   /* n106: 翻面额度已用完→震荡日锁到收盘 */
-          else { side=rawSide; _lk.side=rawSide; _lk.flips=(_lk.flips||0)+1; _lk.hadSide=true; _lk.cand=null; LS.set('biasLock',_lk); }
+          else { side=rawSide; _lk.side=rawSide; _lk.flips=(_lk.flips||0)+1; _lk.hadSide=true; _lk.cand=null; _lk.tsAtSide=Date.now(); LS.set('biasLock',_lk); }   /* n150: 记定调时刻供价格锚定 */
         }
         else { side=_lk.side; locked=true; }   /* n94b: 反向证据未满15分钟：维持定调并继续计时 */
       } else if(_rd===0){
@@ -3636,8 +3636,17 @@ function biasSummary(A,BP){
            （11-26教训：早盘错误定调锁死后，票箱转对冲仍全天显示旧方向；对冲=票箱证据已不再支持原定调）。
            复用 cand 通道存 'N'；计时期间仍显示锁定定调（locked=true）；n106: 解锁前记 prev 方向，中性往返重新定调时计入翻面额度 */
         const _now=Date.now();
-        if(_lk.cand!=='N'){ _lk.cand='N'; _lk.ts=_now; LS.set('biasLock',_lk); }
-        else if(_now-(_lk.ts||0)>=15*60*1000){ side='中性震荡'; _lk.prev=_lk.side; _lk.side=null; _lk.hadSide=true; _lk.cand=null; LS.set('biasLock',_lk); }
+        if(_lk.cand!=='N'){ _lk.cand='N'; _lk.ts=_now; side=_lk.side; locked=true; LS.set('biasLock',_lk); }   /* n150: 武装帧也锁显示（原缺陷：净差归零第一帧直接显示中性震荡，用户实测「跌→中性」瞬变即此帧） */
+        else if(_now-(_lk.ts||0)>=15*60*1000){
+          /* n150 价格锚定：对冲解锁需「价格已离开定调方向极值」——定调后仍在创日内新低/新高期间，票箱对冲只是「没人说话」，不等于多空平衡，维持原定调；
+             价格止跌反弹/滞涨离极值后才允许解锁（保留 n94c 原意：错误定调+价格反向时会解锁）。锚定基准=自定调时刻以来的日内极值（含当前价）。 */
+          const _p=S.live&&S.live.price;
+          const _since=(S.bars.m5||[]).filter(b=>bjStr(new Date(b.t))===_td94&&b.t>=(_lk.tsAtSide||0)-300000);
+          const _ext=(_ld===-1)?Math.min.apply(null,_since.map(b=>b.l).concat(_p!=null?[_p]:[])):Math.max.apply(null,_since.map(b=>b.h).concat(_p!=null?[_p]:[]));
+          const _anchorOk=(_ld===-1)?(_p!=null&&_p>_ext):(_p!=null&&_p<_ext);
+          if(_anchorOk){ side='中性震荡'; _lk.prev=_lk.side; _lk.side=null; _lk.hadSide=true; _lk.cand=null; LS.set('biasLock',_lk); }
+          else { side=_lk.side; locked=true; out.votes.push(['定调守门','票箱对冲中·但价格仍处定调方向'+(_ld===-1?'低点':'高点')+'（'+(_ext!=null&&isFinite(_ext)?_ext.toFixed(0):'--')+'）未止跌/未回落，维持「'+_lk.side+'」暂不解锁中性（n150 价格锚定）']); }
+        }
         else { side=_lk.side; locked=true; }
       } else {
         if(_lk.cand){ _lk.cand=null; LS.set('biasLock',_lk); }   /* n94b: 反向证据消失（回到同向）：去抖计时作废 */
@@ -3647,8 +3656,8 @@ function biasSummary(A,BP){
       /* n94: 当日首次定调即锁定；n106: 中性往返后重新定调——与今日原方向不同=计入翻面额度，额度用完→震荡日锁；回到原方向不计数 */
       if(_lk.hadSide&&_lk.prev&&_lk.prev!==rawSide){
         if((_lk.flips||0)>=1){ _lk.side=null; _lk.chop=true; _chop94=true; side='中性震荡'; LS.set('biasLock',_lk); }
-        else { _lk.side=rawSide; _lk.flips=(_lk.flips||0)+1; _lk.cand=null; _lk.hadSide=true; LS.set('biasLock',_lk); }
-      } else { _lk.side=rawSide; _lk.cand=null; _lk.hadSide=true; LS.set('biasLock',_lk); }
+        else { _lk.side=rawSide; _lk.flips=(_lk.flips||0)+1; _lk.cand=null; _lk.hadSide=true; _lk.tsAtSide=Date.now(); LS.set('biasLock',_lk); }
+      } else { _lk.side=rawSide; _lk.cand=null; _lk.hadSide=true; _lk.tsAtSide=Date.now(); LS.set('biasLock',_lk); }   /* n150: 记定调时刻供价格锚定 */
     }
     }
   }
