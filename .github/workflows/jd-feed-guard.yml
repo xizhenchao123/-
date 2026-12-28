@@ -4,6 +4,7 @@ name: jd-feed-guard
 # 槽位 01:20/02:30/05:20/07:10 UTC 实际 07:2x/09:2x/12:2x/14:4x 才跑），导致上午开盘时
 # jd_cloud_feed.json 还是前一交易日的包。本任务按时检查 fetchedAt 是否为今天（北京时间）：
 # 不是 → 补跑一次抓取。与 jd-cloud-feed 同 concurrency 组，排队执行不互踩。
+# 推送前 pull --rebase -X theirs：远端前移时重放或让路，避免 non-fast-forward 撞车。
 
 on:
   schedule:
@@ -64,5 +65,10 @@ jobs:
             echo "数据无变化，跳过提交"
           else
             git commit -m "feed-guard: $(date -u +'%F %T') UTC 兑底刷新"
-            git push
+            if git pull --rebase -X theirs origin main; then
+              git push
+            else
+              git rebase --abort 2>/dev/null || true
+              echo "远端已被其他运行更新，本次放弃推送（下一班重抓）"
+            fi
           fi
