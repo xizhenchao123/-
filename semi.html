@@ -6419,9 +6419,9 @@ function bindUI(){
     if(v.henYoY!=null){n++;f.push({k:'存栏同比',val:v.henYoY+'%',s:v.henYoY<=-3?5:v.henYoY<-0.5?2.5:v.henYoY<0.5?0:v.henYoY<=3?-2.5:v.henYoY<=5?-3.5:-5});}
     else if(g&&isFinite(g.pct)){autoN++;n++;f.push({k:'存栏代理(价分位250日)',val:g.pct+'%',s:g.pct<25?3:g.pct>75?-3:0});}
     if(v.chick!=null){n++;f.push({k:'补栏同比',val:v.chick+'%',s:v.chick<=-5?4:v.chick<=-2?2:v.chick<2?0:v.chick<=5?-2:-4});}
-    else if(g&&isFinite(g.chickSl)){autoN++;n++;f.push({k:'补栏代理(苗价10日)',val:(g.chickSl>0?'+':'')+g.chickSl.toFixed(2),s:g.chickSl>0.05?-2:g.chickSl<-0.05?2:0});}
+    else if(g&&g.chickSl!=null&&isFinite(g.chickSl)){autoN++;n++;f.push({k:'补栏代理(苗价10日)',val:(g.chickSl>0?'+':'')+g.chickSl.toFixed(2),s:g.chickSl>0.05?-2:g.chickSl<-0.05?2:0});}
     if(v.cullAge!=null){n++;f.push({k:'淘汰日龄',val:v.cullAge+'天',s:v.cullAge<500?4:v.cullAge<=540?0:-4});}
-    else if(g&&isFinite(g.cullSl)){autoN++;n++;f.push({k:'淘汰代理(淘价10日)',val:(g.cullSl>0?'+':'')+g.cullSl.toFixed(2),s:g.cullSl>0.05?2:g.cullSl<-0.05?-2:0});}
+    else if(g&&g.cullSl!=null&&isFinite(g.cullSl)){autoN++;n++;f.push({k:'淘汰代理(淘价10日)',val:(g.cullSl>0?'+':'')+g.cullSl.toFixed(2),s:g.cullSl>0.05?2:g.cullSl<-0.05?-2:0});}
     if(v.profit!=null){n++;f.push({k:'养殖利润',val:(v.profit>0?'+':'')+v.profit.toFixed(2),s:v.profit<=0?5:v.profit<0.3?0:v.profit<=0.6?-2.5:-5});}
     var sc=0; for(var i=0;i<f.length;i++) sc+=f[i].s;
     return {f:f,n:n,score:sc,autoN:autoN,tag:sc>=8?'产能收缩·中期偏多':sc<=-8?'产能扩张·中期偏空':'无共振·观望',tc:sc>=8?'var(--up)':sc<=-8?'var(--dn)':'var(--gold)'};
@@ -6431,7 +6431,7 @@ function bindUI(){
     var hi=v.profit>0.3,act,src;
     if(v.chick!=null||v.cullAge!=null){
       act=((v.chick!=null&&v.chick<=-2)||(v.cullAge!=null&&v.cullAge<500))?'收缩':((v.chick!=null&&v.chick>5)||(v.cullAge!=null&&v.cullAge>540))?'扩张':'中性'; src='月度手填口径';
-    } else if(g&&(isFinite(g.chickSl)||isFinite(g.cullSl))){
+    } else if(g&&((g.chickSl!=null&&isFinite(g.chickSl))||(g.cullSl!=null&&isFinite(g.cullSl)))){
       var ext=(g.chickSl>0.05?1:0)+(g.cullSl<-0.05?1:0), con=(g.chickSl<-0.05?1:0)+(g.cullSl>0.05?1:0);
       act=ext>con?'扩张':con>ext?'收缩':'中性'; src='苗-淘价代理口径（10日斜率）';
     } else return {tag:'象限待判（无手填且苗-淘序列不足）',tc:'var(--faint)'};
