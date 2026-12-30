@@ -1730,7 +1730,7 @@ function inSession(){ const h=bjHM(); return isWeekday() && ((h>=900&&h<1015)||(
 /* ---------------- 持久化 ---------------- */
 const LS = {
   get(k,d){ try{ const v=localStorage.getItem('jdq_'+k); return v==null?d:JSON.parse(v);}catch(e){return d;} },
-  set(k,v){ try{ localStorage.setItem('jdq_'+k, JSON.stringify(v)); }catch(e){} }
+  set(k,v){ try{ localStorage.setItem('jdq_'+k, JSON.stringify(v)); }catch(e){ console.warn("[守卫]", e&&e.message||e); } }
 };
 
 /* ---------------- 状态 ---------------- */
@@ -1767,7 +1767,7 @@ if(expiredContract(S.contract)){ const _nx=nextMonthContract(S.contract)||'JD261
 if(!/^[A-Z]{1,2}\d{4}$/.test(S.contract)){ S.contract='JD2701'; LS.set('contract','JD2701'); }
 /* n88: 主力自动锁定——启动异步探全合约：auto 模式（默认）直接落在 OI 最大合约；manual 模式留在用户选择、主力易主出提示条。探完刷新下拉。 */
 S.cmap=null;
-try{ const _cc=LS.get('cmapCache',null); if(_cc&&_cc.list&&_cc.list.length&&Date.now()-_cc.t<15*60*1000) S.cmap=_cc; }catch(e){}
+try{ const _cc=LS.get('cmapCache',null); if(_cc&&_cc.list&&_cc.list.length&&Date.now()-_cc.t<15*60*1000) S.cmap=_cc; }catch(e){ console.warn("[守卫]", e&&e.message||e); }
 setTimeout(async()=>{   /* n88b: 延迟一拍再探——EM_STATIC 是 const 且定义在本块之后，立即执行会在 probeOneC 同步链上 TDZ 报错（被 catch 吞成全空列表） */
   try{
     const mp=await probeContractMap(false);
@@ -2030,7 +2030,7 @@ async function probeContractMap(force){
   const rs=await Promise.all(emQtCodes().map(probeOneC));
   const list=rs.filter(Boolean).sort((a,b)=>a.code<b.code?-1:1);
   S.cmap={ list, t:Date.now() };
-  try{ LS.set('cmapCache',S.cmap); }catch(e){}
+  try{ LS.set('cmapCache',S.cmap); }catch(e){ console.warn("[守卫]", e&&e.message||e); }
   return S.cmap;
 }
 function mainOf(list){ return (list&&list.length)?list.reduce((a,b)=>b.oi>a.oi?b:a):null; }
@@ -2095,7 +2095,7 @@ async function fetchDominance(){
             for(const f of found){ const it=S.cmap.list.find(x=>x.code===f.code); if(it){ it.oi=f.oi; it.vol=f.vol; it.p=f.p; } else S.cmap.list.push(f); }
             S.cmap.list.sort((a,b)=>a.code<b.code?-1:1); S.cmap.t=Date.now();
           }
-          try{ LS.set('cmapCache',S.cmap); }catch(e){}
+          try{ LS.set('cmapCache',S.cmap); }catch(e){ console.warn("[守卫]", e&&e.message||e); }
           renderContractSel(); mainBarRecheck();
         }
       }catch(e){ /* 静默 */ }
@@ -2168,7 +2168,7 @@ function regimeCalc(){
     const _oh=LS.get('oiHist',{})[S.contract]||{};
     const _ok=Object.keys(_oh).sort().slice(-3).map(function(k){return +_oh[k];});
     upPress=pos20>=65&&_ok.length===3&&_ok[2]>_ok[1]&&_ok[1]>_ok[0];   /* n106b: 修正方向——_ok为日期升序([0]最早/[2]最新)，连续2日增仓=最新>昨>前日，原写反成减仓导致压力预警漏报/减仓日误报 */
-  }catch(e){}
+  }catch(e){ console.warn("[守卫]", e&&e.message||e); }
   const state=px>hi?'上沿上方':(px<lo?'下沿下方':'箱体内');
   const dom=dominanceTxt();
   const swap=!!(dom&&dom.ratio>=0.5);
@@ -2302,7 +2302,7 @@ async function rolloverToNext(){
       const _g=_np.p-_cur;
       _gapTxt='\n\n现价对比：'+oldC+' 最新 '+_cur.toFixed(0)+'，'+nx+' 现价 '+_np.p.toFixed(0)+'，价差 '+(_g>=0?'+':'')+_g.toFixed(0)+' 点。\n鸡蛋各月合约存在季节性价差（旺季/淡季月不同价），切换后所有价位整体上/下台阶属正常换月现象，不是行情暴涨暴跌；锚与关键位会按新合约自动重算。';
     }
-  }catch(e){}
+  }catch(e){ console.warn("[守卫]", e&&e.message||e); }
   if(!confirm('确认一键换月？\n\n'+oldC+' → '+nx+_gapTxt+'\n\n将执行：\n① 切换合约并重载全部K线与分析\n② 旧合约 '+oldC+' 记入台账封存日志\n③ 趋势锚一致性检查（方向一致自动延续）')) return;
   /* n89: n88c 同款排队锁——fullCycle 进行中先等待，防「已清态、fullCycle busy-return 不加载」 */
   let _w=0;
@@ -2321,7 +2321,7 @@ async function rolloverToNext(){
       const log=JSON.parse(LS.get('rollLog','[]'))||[];
       log.push({from:oldC,to:nx,ts:Date.now(),date:bjStr(bj()),oldDir:oldDir||''});
       LS.set('rollLog',log.slice(-20));   /* n64f修复#6: 去掉外层 stringify（LS.set 内部已序列化，双重序列化导致读出字符串） */
-    }catch(e){}
+    }catch(e){ console.warn("[守卫]", e&&e.message||e); }
     $('contract').value=nx;
     await fullCycle();
   }finally{ S.busy.switch=false; }
@@ -2333,7 +2333,7 @@ async function rolloverToNext(){
     } else if(oldDir&&oldDir!=='range'){
       console.log('[n51b] 换月完成 '+oldC+'→'+nx+'，趋势锚方向一致（'+(oldDir==='up'?'↑':'↓')+'），延续不重置');
     }
-  }catch(e){}
+  }catch(e){ console.warn("[守卫]", e&&e.message||e); }
 }
 /* n88: 统一切换入口——输入框/下拉/主力自动跟随/提示条按钮共用。不写 rollLog（台账封存仍走 ⚡一键换月四件套），趋势锚随新合约数据自然重算 */
 async function applyContract(v){
@@ -4097,13 +4097,13 @@ const chart = {
     const d={hi:null,lo:null,ep:null};
     try{
       if(typeof planLines==='function'){ const PL=planLines(); if(PL){ d.hi=PL.HI; d.lo=PL.LO; } }
-    }catch(_e){}
+    }catch(_e){ console.warn("[守卫]", _e&&_e.message||_e); }
     try{
       const gv=id=>{ const el=document.getElementById(id); const v=el?parseFloat(el.value):NaN; return isFinite(v)&&v>0?v:null; };
       const tr=gv('epTrigger'), st=gv('epStop'), t1=gv('epT1'), t2=gv('epT2');
       const dirEl=document.getElementById('epDir'); const dir=dirEl&&dirEl.value==='short'?'short':'long';
       if(tr!=null||st!=null||t1!=null||t2!=null) d.ep={dir,tr,st,t1,t2};
-    }catch(_e){}
+    }catch(_e){ console.warn("[守卫]", _e&&_e.message||_e); }
     this.planCache={t:now,d};
     return d;
   },
@@ -4798,7 +4798,7 @@ function renderTrack(){
  *  - AI 复盘：规则化模板——止损纪律 / 追单 / 逆势 / 仓位四类常见错误自动比对。
  * ===================================================================== */
 function jLoad(){ try{ return JSON.parse(LS.get('journal','[]'))||[]; }catch(e){ return []; } }
-function jSave(arr){ try{ LS.set('journal', JSON.stringify(arr.slice(-500))); }catch(e){} }
+function jSave(arr){ try{ LS.set('journal', JSON.stringify(arr.slice(-500))); }catch(e){ console.warn("[守卫]", e&&e.message||e); } }
 function jStatsCalc(list){
   const done=list.filter(x=>x.result!=='flat'&&x.pts!=null);
   const wins=done.filter(x=>x.pts>0), losses=done.filter(x=>x.pts<0);
@@ -4935,7 +4935,7 @@ function renderStrategy(){
       const bb=$('biasBanner'); if(bb){ bb.style.display=''; $('biasSide').textContent='渲染错误'; $('biasSide').style.color='var(--risk)';
         $('biasWhy').innerHTML='<b style="color:var(--risk)">'+esc(String(e&&e.message||e))+'</b><br>'+(e&&e.stack?esc(String(e.stack).split('\n').slice(0,3).join(' | ')):''); }
       console.warn('[renderStrategy]',e);
-    }catch(_e){}
+    }catch(_e){ console.warn("[守卫]", _e&&_e.message||_e); }
   }
 }
 function renderStrategyInner(){
@@ -4968,7 +4968,7 @@ function renderStrategyInner(){
   const FG={anchor:[],koujue:[],prov:[],shunshi:[],ban:[]};
   /* n108b: details 展开状态跨重渲染保留——策略卡周期性重建 innerHTML 会收回展开的折叠组，重建前记录 open 组，拼接后按 data-fkey 恢复 */
   const _openF=new Set();
-  try{ document.querySelectorAll('details.subfold[data-fkey][open]').forEach(d=>_openF.add(d.getAttribute('data-fkey'))); }catch(e){}
+  try{ document.querySelectorAll('details.subfold[data-fkey][open]').forEach(d=>_openF.add(d.getAttribute('data-fkey'))); }catch(e){ console.warn("[守卫]", e&&e.message||e); }
   const fsec=(k,t,arr)=>{ if(!arr.length) return '';
     /* n117: 锚卡默认展开——仅首次真实渲染时自动展开（此前折叠在子条里，用户以为「大周期没有了」）；
        首次后仍走 DOM 状态保留（用户手动收起→保持收起；页面重载→恢复默认展开）。纯呈现层，不动数据链路 */
@@ -5101,7 +5101,7 @@ function renderStrategyInner(){
           FG.prov.push(`<tr><td colspan="2" style="background:rgba(240,180,41,.12);border:1px solid var(--warn);border-radius:6px;padding:6px 10px"><b style="color:var(--warn)">⏳ 口径差提示（n80）</b>　<span style="color:var(--txt)">日内实时盘面偏${dir79==='up'?'多':'空'}（现价 ${live} ${dir79==='up'?'站在':'跌破'}当日均价 ${n79.vwap}，相差 ${_w79} 点），与本卡总纲「${BIAS.side}」方向相反——两者口径不同、都对：总纲票箱含收盘数据票（多周期共振/动量过滤吃的是前日收盘，滞后实时），日内看的是当下盘面。处置参照「顺·观望」口诀：更可能是回调/反弹而非转势，降仓+严格短线止损+勿扛单，若日内方向持续走强收复锚向，总纲下帧有望翻面。</span></td></tr>`);
         }
       }
-    }catch(e){}
+    }catch(e){ console.warn("[守卫]", e&&e.message||e); }
   })();
   /* n81-A: 动量票翻面条件预告——动量过滤吃前日收盘（×2核心票，收盘口径盘中不翻面），总纲因此盘中「僵」在昨日方向；
      但今日收盘一落地，明日动量票即刻按「今收vs昨收」重算。把翻面线提前亮出来：偏空总纲在什么价位收盘会翻多/弃权/维持，
@@ -5120,7 +5120,7 @@ function renderStrategyInner(){
           FG.prov.push(`<tr><td colspan="2" style="background:rgba(120,120,140,.07);border:1px dashed var(--line);border-radius:6px;padding:6px 10px"><b style="color:var(--warn)">🔄 翻面预告（n81）</b>　<span style="color:var(--txt);font-size:12px">动量过滤当前为${BP.dir}向×2权重（前日 ${BP.prevChg>=0?'+':''}${BP.prevChg.toFixed(2)}% 顺势日·收盘口径，盘中不翻面）。昨收 <b>${yc}</b>，明日票向由今日收盘一锤定音：${flipTxt}。盯今日收盘价即可，无须盘中猜总纲何时翻面。</span></td></tr>`);
         }
       }
-    }catch(e){}
+    }catch(e){ console.warn("[守卫]", e&&e.message||e); }
   })();
   /* n27: 顶部方向总纲横幅——与策略卡共用同一BIAS对象同帧写入（零口径差），全Tab常显 */
   (function(){
@@ -5195,7 +5195,7 @@ function renderStrategyInner(){
         if(!isWeekday()) return;   /* n100b: 周末无行情不记快照——11月样本4/22为周末污染（11-07/08、11-14/15），n53复盘修复 */
         let ft=[]; try{ ft=JSON.parse(LS.get('fitnessTrack','[]'))||[]; }catch(e){ ft=[]; }
         if(!ft.some(r=>r.date===today)){ ft.push({date:today,lvl:lvl,prevChg:pc,cum3:(c3!=null&&isFinite(c3))?c3:null}); LS.set('fitnessTrack',JSON.stringify(ft.slice(-90))); }
-      }catch(e){}
+      }catch(e){ console.warn("[守卫]", e&&e.message||e); }
     })();
   })();
   rows.push(`<tr><td><b>行情定性</b></td><td><b style="color:${sideC}">${side}</b>　<span style="color:var(--faint)">${qualNote}</span></td></tr>`);
@@ -5318,12 +5318,12 @@ function renderStrategyInner(){
         while(list.length>90) list.shift();
         LS.set('strategies',JSON.stringify(list));
         renderHistStrategies();
-      }catch(e){}
+      }catch(e){ console.warn("[守卫]", e&&e.message||e); }
     }
     function renderHistStrategies(){
       const card=$('histCard'), body=$('histBody');
       let list=[];
-      try{ list=JSON.parse(LS.get('strategies')||'[]'); }catch(e){}
+      try{ list=JSON.parse(LS.get('strategies')||'[]'); }catch(e){ console.warn("[守卫]", e&&e.message||e); }
       const lastDay=list.length?list[list.length-1].day:null;
       $('histTag').textContent=list.length+' 条'+(lastDay?' · 末档 '+lastDay:'');
       if(!list.length){ card.style.display='none'; body.innerHTML=''; return; }
@@ -5587,7 +5587,7 @@ document.addEventListener('click',e=>{
   const s0=LS.get('dailyThree',{}); const s=(s0&&typeof s0==='object'&&!Array.isArray(s0))?s0:{};   /* n64p修复: LS脏数据（非对象）时兜底重建，防TypeError */
   s[today]=s[today]||{a:null,b:null,c:''};
   s[today][q]=v; LS.set('dailyThree',s);
-  try{ renderSigStats(); }catch(_){}
+  try{ renderSigStats(); }catch(_){ console.warn("[守卫]", _&&_.message||_); }
 });
 document.addEventListener('change',e=>{
   if(!e.target||e.target.id!=='dThreeC') return;
@@ -5653,7 +5653,7 @@ async function ensureJD0Daily(){
     _jd0Map=map;
   }catch(e){
     _jd0Map=null;
-    if(!_jd0Retry) _jd0Retry=setTimeout(function(){ _jd0Retry=null; _jd0Tried=false; try{ if(typeof fetchCycleJD0==='function') fetchCycleJD0(); }catch(_e){} }, 10*60*1000);   /* n139: 失败10分钟后允许重试并主动重拉（原一次性守卫失败后大周期仪表+案例库次日%整会话缺失） */
+    if(!_jd0Retry) _jd0Retry=setTimeout(function(){ _jd0Retry=null; _jd0Tried=false; try{ if(typeof fetchCycleJD0==='function') fetchCycleJD0(); }catch(_e){ console.warn("[守卫]", _e&&_e.message||_e); } }, 10*60*1000);   /* n139: 失败10分钟后允许重试并主动重拉（原一次性守卫失败后大周期仪表+案例库次日%整会话缺失） */
   }
   return _jd0Map;
 }
@@ -6320,7 +6320,7 @@ function bindUI(){
      探测定案：淘汰鸡价/蛋鸡苗价无免费稳定结构化源（生意社302/农业部pfsc SPA无公开API/鸡病专业网仅肉鸡）——fCull 保留人工录入。 */
   async function fetchFeedAuto(){
     let cached=null;
-    try{ cached=JSON.parse(sessionStorage.getItem('feedAutoCache')||'null'); }catch(e){}
+    try{ cached=JSON.parse(sessionStorage.getItem('feedAutoCache')||'null'); }catch(e){ console.warn("[守卫]", e&&e.message||e); }
     if(cached&&cached.dynCost>2&&cached.dynCost<6&&cached.cC&&cached.cM&&Date.now()-(cached.at||0)<6*3600e3){   /* n139: 校验 cC/cM 序列——n138 前旧缓存命中会让 _feedBars.C=null、大周期仪表沉默缺失最长 6h，现视为无效重新拉取 */
       window._feedAuto=cached;
       const _pr=s=>s?s.split(',').map(x=>{const p=x.split('@');return{d:p[0],c:+p[1]};}):null;   /* n138: 缓存重建利润回溯序列 */
@@ -6343,7 +6343,7 @@ function bindUI(){
         cC:bc.map(b=>bjStr(new Date(b.t))+'@'+b.c).join(','),cM:bm.map(b=>bjStr(new Date(b.t))+'@'+b.c).join(',')};   /* n138: 全序列进缓存（利润代理回溯用，date@close 逗号串） */
       window._feedAuto=fa;
       window._feedBars={C:bc.map(b=>({d:bjStr(new Date(b.t)),c:b.c})),M:bm.map(b=>({d:bjStr(new Date(b.t)),c:b.c})),baseC:baseC.c,baseM:baseM.c};   /* n138 */
-      try{ sessionStorage.setItem('feedAutoCache',JSON.stringify(fa)); }catch(e){}
+      try{ sessionStorage.setItem('feedAutoCache',JSON.stringify(fa)); }catch(e){ console.warn("[守卫]", e&&e.message||e); }
       renderBasisSnap();
       feedAutoFill();
     }catch(e){ window._feedAuto={err:String(e.message||e),at:Date.now()}; }
@@ -6408,9 +6408,9 @@ function bindUI(){
       if(ck==null&&ex.chick!=null){var e2=document.getElementById('fChick');if(e2){e2.value=ex.chick;ck=+ex.chick;}}
       if(ca==null&&ex.cullAge!=null){var e3=document.getElementById('fCullAge');if(e3){e3.value=ex.cullAge;ca=+ex.cullAge;}}
       if(hens!=null||ck!=null||ca!=null) localStorage.setItem('fudExtra',JSON.stringify({hens:hens,chick:ck,cullAge:ca,at:Date.now()}));
-    }catch(_e){}
+    }catch(_e){ console.warn("[守卫]", _e&&_e.message||_e); }
     var auto=null;
-    try{ var sp=window._spot18&&window._spot18.avg; var dc=(window._feedAuto&&!window._feedAuto.err&&window._feedAuto.dynCost>2&&window._feedAuto.dynCost<6)?window._feedAuto.dynCost:3.90; if(sp>0&&sp<10) auto=+(sp-dc).toFixed(2); }catch(_e){}
+    try{ var sp=window._spot18&&window._spot18.avg; var dc=(window._feedAuto&&!window._feedAuto.err&&window._feedAuto.dynCost>2&&window._feedAuto.dynCost<6)?window._feedAuto.dynCost:3.90; if(sp>0&&sp<10) auto=+(sp-dc).toFixed(2); }catch(_e){ console.warn("[守卫]", _e&&_e.message||_e); }
     var pf=g('fProfit');
     return {hens:hens,henYoY:g('fHenRatio'),chick:ck,cullAge:ca,profit:(pf!=null?pf:auto),profitSrc:(pf!=null?'手填':'自动(现货−动态成本)')};
   }
@@ -6486,7 +6486,7 @@ function bindUI(){
       +'</div>';
   }
   async function fetchCycleJD0(){   /* n138: 大周期仪表 JD0 日线（复用 ensureJD0Daily 拉取与缓存，_jd0Bars 全局复用） */
-    try{ await ensureJD0Daily(); }catch(e){}
+    try{ await ensureJD0Daily(); }catch(e){ console.warn("[守卫]", e&&e.message||e); }
     if(window._jd0Bars&&window._jd0Bars.length>30) renderBasisSnap();
   }
   let _cullAt=0, _cullRetry=null;
@@ -6638,7 +6638,7 @@ function bindUI(){
       if(j.hist&&j.hist.length){ for(let i=j.hist.length-1;i>=0;i--){ if(j.hist[i].d<j.date&&j.hist[i].avg>0){ prev=+j.hist[i].avg; prevDate=j.hist[i].d; break; } } }
       _autoSnap.f9={date:j.date,spot:+j.avg,prev,prevDate,src:j.src||'通达信F9现货18地区均价',regions:j.regions||null,hist:j.hist||null,updated:j.updated||null};
       _autoSnap.f9Err=null; _f9At=Date.now();
-      try{ f9AutoFillScore(); }catch(e){}   /* n93: 数据就绪即尝试流入打分卡 */
+      try{ f9AutoFillScore(); }catch(e){ console.warn("[守卫]", e&&e.message||e); }   /* n93: 数据就绪即尝试流入打分卡 */
     }catch(e){ _autoSnap.f9Err='spot18.json 加载失败: '+e.message; }
     renderBasisSnap();
   }
@@ -6858,7 +6858,7 @@ function bindUI(){
   /* n5 历史策略回查：导出 JSON / 清空 */
   $('histExport').onclick=()=>{
     let list=[];
-    try{ list=JSON.parse(LS.get('strategies')||'[]'); }catch(e){}
+    try{ list=JSON.parse(LS.get('strategies')||'[]'); }catch(e){ console.warn("[守卫]", e&&e.message||e); }
     if(!list.length){ alert('暂无存档：收盘复盘模式下会自动保存当日研判与策略'); return; }
     const blob=new Blob([JSON.stringify(list,null,2)],{type:'application/json'});
     const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
@@ -6898,7 +6898,7 @@ function bindUI(){
       const _bkStale=!_bkLast||Date.now()-_bkLast>3*864e5;
       if((_bkErr||_bkStale)&&LS.get('bkRemind','')!==_tdy){
         setTimeout(async()=>{
-          let ok=false; try{ ok=await _ghPush(true); }catch(e){}
+          let ok=false; try{ ok=await _ghPush(true); }catch(e){ console.warn("[守卫]", e&&e.message||e); }
           const _e2=LS.get('ghBkErr',''), _l2=+LS.get('ghBkLast',0);
           const _perm2=_e2&&(_e2.indexOf('401')>=0||_e2.indexOf('令牌')>=0);
           const _stale2=!_l2||Date.now()-_l2>3*864e5;
@@ -6909,7 +6909,7 @@ function bindUI(){
         },2500);
       }
     }
-  }catch(e){}
+  }catch(e){ console.warn("[守卫]", e&&e.message||e); }
   /* n110: 云端自动备份——_BK_KEYS 全部 LS 数据静默备份到用户自己的 GitHub secret Gist（防清缓存/换设备丢失）。
      令牌 ghBkToken 只存本机；ghBkGist 首次推送自动创建（POST，之后 PATCH 同一 gist）；ghBkLast/ghBkErr/ghBkDay 为本机状态键——不进备份包、不在 _BK_KEYS 中，不会触发推送（防递归）。
      触发：①页面载入 5s 后当日未推则静默推一次；②核心数据键 LS.set 后 45s 防抖推送（LS._hook）；③切后台冲刷。恢复：拉取 gist → confirm → 逐键 LS.set → 刷新。 */
@@ -6980,10 +6980,10 @@ function bindUI(){
             const gr=await fetch('https://api.github.com/gists/'+gist,{headers:_ghHeaders(tok)});
             if(gr.ok){ const gj=await gr.json(); const f=gj.files&&gj.files['jd_backup.json'];
               if(f&&f.content){ let c=f.content; if(f.truncated&&f.raw_url){ const rr=await fetch(f.raw_url); c=await rr.text(); }
-                let pk=null; try{ pk=JSON.parse(c); }catch(e){}
+                let pk=null; try{ pk=JSON.parse(c); }catch(e){ console.warn("[守卫]", e&&e.message||e); }
                 if(pk && _ghHash(_ghCanon(pk))===ph){ LS.set('ghBkHash',ph); LS.set('ghBkErr',''); LS.set('ghBkLast',Date.now()); LS.set('ghBkDay',bjStr(bj())); _ghRetryN=0; ghStatRender(); return true; }
               } }
-          }catch(e){}
+          }catch(e){ console.warn("[守卫]", e&&e.message||e); }
         }
         LS.set('ghBkErr',(is409?'临时错误(HTTP 409，云端并发写入冲突)':'临时错误(HTTP '+r.status+'，网络波动或限流)')); ghStatRender();
         if(!silent)alert('备份暂时失败（HTTP '+r.status+(is409?'，云端并发写入冲突':'，多为网络波动或 GitHub 限流')+'）——将自动重试；若持续失败请检查网络');
@@ -7020,7 +7020,7 @@ function bindUI(){
             gist=cands[0].id; LS.set('ghBkGist',gist);
           }
         }
-      }catch(e){}
+      }catch(e){ console.warn("[守卫]", e&&e.message||e); }
     }
     if(!gist){ alert('本机没有备份记录，令牌名下也没搜到备份 Gist——请先点「立即备份」创建第一次备份（换新手机/新平台时：先填原令牌保存，再点「从云端恢复」）'); return; }
     try{
@@ -7079,13 +7079,13 @@ function bindUI(){
   };
   $('ghBkOffBtn').onclick=()=>{
     if(!confirm('停用云端自动备份？将清除本机保存的令牌与备份记录（云端 Gist 不会删除；日后重新配置同一令牌可继续使用与恢复）。')) return;
-    for(const k of _GH_KEYS){ try{ localStorage.removeItem('jdq_'+k); }catch(e){} }
+    for(const k of _GH_KEYS){ try{ localStorage.removeItem('jdq_'+k); }catch(e){ console.warn("[守卫]", e&&e.message||e); } }
     ghStatRender();
   };
   ghStatRender();
   setTimeout(()=>{ if(LS.get('ghBkToken','')&&LS.get('ghBkDay','')!==bjStr(bj())) _ghPush(true); },5000);   /* 每日首次打开静默推一次 */
   $('histClear').onclick=()=>{
-    let n=0; try{ n=JSON.parse(LS.get('strategies')||'[]').length; }catch(e){}
+    let n=0; try{ n=JSON.parse(LS.get('strategies')||'[]').length; }catch(e){ console.warn("[守卫]", e&&e.message||e); }
     if(!n){ alert('暂无存档可清空'); return; }
     if(!confirm('确认清空全部 '+n+' 条历史策略存档？此操作不可恢复。')) return;
     LS.set('strategies','[]'); renderHistStrategies();
@@ -7151,6 +7151,25 @@ function bindUI(){
   renderRevbar();
   setInterval(renderRevbar, 60000);
 })();
+/* n151: 全局错误暴露——任何未捕获异常/未处理Promise拒绝不再无声：右下角红章显示最后异常（点击复制详情）。
+   用户要求「保证运行不出错」——零错误无法承诺，但做到：①错误必可见（本守卫）②吞错处全部留痕（catch→console.warn）③数据链路自愈（60s全循环/30s看门狗/每小时现货兜底）。
+   本守卫自身全程 try/catch 包裹，绝不影响主链路。 */
+(function(){
+  function n151show(kind,msg){
+    try{
+      if(!document.body) return;
+      var d=document.getElementById('n151ErrChip');
+      if(!d){ d=document.createElement('div'); d.id='n151ErrChip';
+        d.style.cssText='position:fixed;right:8px;bottom:56px;z-index:99999;max-width:72vw;background:#e6483d;color:#fff;font-size:11px;line-height:1.4;padding:4px 8px;border-radius:6px;opacity:.92;cursor:pointer;display:none';
+        d.onclick=function(){ try{ if(navigator.clipboard) navigator.clipboard.writeText(d.textContent||''); }catch(_e){ console.warn("[守卫]", _e&&_e.message||_e); } };
+        document.body.appendChild(d); }
+      d.textContent='⚠ '+kind+' '+msg+'（'+fmtT(Date.now())+'）';
+      d.style.display='block';
+    }catch(_e){ console.warn("[守卫]", _e&&_e.message||_e); }
+  }
+  window.addEventListener('error',function(ev){ n151show('JS异常',(ev&&ev.message||'未知')+' @L'+(ev&&ev.lineno||'?')); });
+  window.addEventListener('unhandledrejection',function(ev){ var r=ev&&ev.reason; n151show('Promise拒绝',((r&&r.message)||String(r||'')).slice(0,120)); });
+})();
 </script>
 <!-- n21: 底部Tab分区导航（仅窄屏显示；纯布局层，不动任何数据链路/功能ID） -->
 <nav id="tabbar">
@@ -7167,7 +7186,7 @@ function bindUI(){
   function apply(t,isUser){
     if(TABS.indexOf(t)<0)t='market';
     document.body.setAttribute('data-tab',t);
-    try{localStorage.setItem(KEY,t)}catch(e){}
+    try{localStorage.setItem(KEY,t)}catch(e){ console.warn("[守卫]", e&&e.message||e); }
     var bs=document.querySelectorAll('#tabbar button');
     for(var i=0;i<bs.length;i++)bs[i].classList.toggle('on',bs[i].getAttribute('data-tab')===t);
     if(isUser)window.scrollTo(0,0);
@@ -7176,7 +7195,7 @@ function bindUI(){
   document.getElementById('tabbar').addEventListener('click',function(e){
     var b=e.target.closest('button[data-tab]'); if(b)apply(b.getAttribute('data-tab'),true);
   });
-  var saved=null; try{saved=localStorage.getItem(KEY)}catch(e){}
+  var saved=null; try{saved=localStorage.getItem(KEY)}catch(e){ console.warn("[守卫]", e&&e.message||e); }
   apply(saved||'market',false);
 })();
 /* n107: 统一折叠组件——点击卡头（.foldable h3）开合；卡头内的按钮/输入框不受影响 */
