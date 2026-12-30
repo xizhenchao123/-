@@ -2970,14 +2970,14 @@ function wyckoff(m5, live, fb){
     const inOI=oisT.length>=2?oisT[oisT.length-1]-oisT[0]:intraOI;
     const dir=pos>=0.7?'up':(pos<=0.3?'down':(Math.abs(drift)<0.5?null:(drift>0?'up':'down')));
     if(dir===null&&inOI>30){ behavior='吸筹倾向'; behNote='横盘+持仓增加（区间位置'+Math.round(pos*100)+'%）'; }
-    else if(dir===null&&inOI<-30){ behavior='派发倾向'; behNote='横盘+持仓减少（区间位置'+Math.round(pos*100)+'%）'; }
+    else if(dir===null&&inOI<-30){ behavior='减仓观望'; behNote='横盘+持仓减少（区间位置'+Math.round(pos*100)+'%）——减仓属离场/回补性质不给方向票（n152口径统一，同n95；原派发倾向投空，用户拍板弃权）'; }
     else if(dir===null){ behavior='横盘整理'; behNote='横盘+持仓平稳'; }
     else if(dir==='up'&&inOI>0){ behavior='拉升行为'; behNote='价涨+增仓'; }
     else if(dir==='up'&&inOI<0){ behavior='空头回补'; behNote='价涨+减仓'; }
     else if(dir==='down'&&inOI>0){ behavior='砸盘行为'; behNote='价跌+增仓（区间位置'+Math.round(pos*100)+'%）'; }
     else if(dir==='down'&&inOI<0){ behavior='多头离场'; behNote='价跌+减仓'; }
     else { behavior='横盘整理'; behNote='方向未走出+持仓平稳'; }
-    const _anchA=behAnchor(lastC,(behavior==='拉升行为'||behavior==='吸筹倾向')?'bull':((behavior==='砸盘行为'||behavior==='派发倾向')?'bear':''));
+    const _anchA=behAnchor(lastC,(behavior==='拉升行为'||behavior==='吸筹倾向')?'bull':((behavior==='砸盘行为')?'bear':''));
     if(_anchA) behNote+=(behNote?'｜':'')+_anchA;
   }
   return {supplyDemand,events:events.slice(-8),effortNoResult,effortBar,realDrive,noResN,fbCountNear,oiState,intraOI,oiDeltaPct,behavior,behNote,actBuyV,actSellV,actRatio,activeSide,washFlag,washN,washNote};
