@@ -7,7 +7,9 @@ name: spot18-patrol
 # n149: wr 判定从「恒 OK」升级为真实新鲜度判定（原版 judge_wr 恒 OK=wr 链烂掉无人知的盲区）——
 #       wr 连续5个自然日未更新 → STALE_WR → 自动补推 → 补推失败才 exit 1 升级告警（真需人工干预才通知）；
 #       补推步加 continue-on-error+id，由 Escalate 步统一裁决；零仓单/节假日源稀疏时补推返回 WR_NO_DATA
-#       算成功不告警；新增 token 写回步（patrol 补推可能刷新令牌，原版不写回=轮换丢失隐患）
+#       算成功不告警；新增 token 写回步（patrol 补推可能刷新令牌，原版不写回=轮换丢失隐患）；
+#       n149b: Escalate 加冷却窗口（近5轮巡检有失败→本轮不重复升级）——12-31 实测 TDX 401 间歇抖动期
+#       STALE_WR+补推失败会连环红，冷却后单次持续故障约6小时最多提醒一次，拒绝告警轰炸
 on:
   schedule:
     - cron: '10 * * * *'
@@ -131,20 +133,31 @@ jobs:
           print('SECRET_WRITEBACK OK')
           PY
 
-      - name: Escalate — 只有真需人工干预才失败发通知
+      - name: Escalate — 只有真需人工干预才失败发通知（n149b 近5轮巡检有失败则冷却跳过防连环轰炸）
         if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GHTOKEN }}
         run: |
+          RECENT_FAIL=$(curl -s -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/xizhenchao123/-/actions/workflows/spot18_patrol.yml/runs?per_page=8" | python3 -c "
+          import sys,json
+          rs=json.load(sys.stdin).get('workflow_runs',[])
+          try: cur=int('${{ github.run_id }}')
+          except Exception: cur=-1
+          done=[r for r in rs if r.get('status')=='completed' and r.get('id')!=cur][:5]
+          print('yes' if any(r.get('conclusion')=='failure' for r in done) else 'no')
+          ")
+          echo "recent_patrol_fail=$RECENT_FAIL（冷却窗口内已有失败→本轮不重复升级，约6小时最多提醒一次）"
           FAIL=0
-          if [ '${{ steps.repush_spot18.outcome }}' = 'failure' ]; then
+          if [ '${{ steps.repush_spot18.outcome }}' = 'failure' ] && [ "$RECENT_FAIL" = 'no' ]; then
             echo "::error::spot18 现货数据过期且自动补推失败——需人工介入"
             FAIL=1
           fi
-          if [ '${{ steps.judge_wr.outputs.result }}' = 'STALE_WR' ] && [ '${{ steps.repush_wr.outcome }}' = 'failure' ]; then
+          if [ '${{ steps.judge_wr.outputs.result }}' = 'STALE_WR' ] && [ '${{ steps.repush_wr.outcome }}' = 'failure' ] && [ "$RECENT_FAIL" = 'no' ]; then
             echo "::error::wr 仓单快照连续5日未更新且自动补推失败——需人工介入"
             FAIL=1
           fi
           test "$FAIL" = '1' && exit 1
-          echo '巡检完成：无需升级'
+          echo '巡检完成：无需升级（或处于冷却窗口内不重复升级）'
 
       - name: Patrol summary
         if: always()
