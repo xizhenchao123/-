@@ -6225,8 +6225,9 @@ function bindUI(){
     const WA=window._wrsnapAuto||null;
     const W=(WA&&!WA.err)?WA:WRSNAP;
     const _wExp=snapshotExpectedDate();
-    const _wdTD=tradingDaysBetween(W.date,_wExp);   /* n131: 交易日口径；零仓单(total=0)不告警守卫保留（n108c） */
-    wr.innerHTML=(WA&&WA.err?('<b style="color:var(--warn)">⚠ 仓单自动源: '+WA.err+'，已回退快照</b>　'):(WA?'<b style="color:var(--ok)">⚡自动</b>　':''))+((_wdTD>=2&&W.total>0)?'<b style="color:var(--warn)">⚠ 仓单快照未更新至 '+_wExp+'（现 '+W.date+'，落后'+_wdTD+'个交易日）</b>　':'')+'🏷 注册仓单 <b>'+W.total+'</b> 张（'+W.note+'）· '+W.warn+'　<span style="color:var(--faint)">快照 '+W.date+'，DCE厂库标准仓单</span>'; }
+    const _wdTD=tradingDaysBetween(W.date,_wExp);   /* n131: 交易日口径；有仓单时过期告警守卫保留（n108c） */
+    /* n153: ①零仓单冻结期也显示时效提示——原 total>0 守卫使自动源 12-04 起冻结（落后 19+ 交易日）时页面无任何提示，易被误读为当日数据；降级为淡色中性说明而非⚠告警（零仓单=常态非故障）②note/warn 统一过 esc()（审查建议：外部 JSON 字段 innerHTML 直插消毒） */
+    wr.innerHTML=(WA&&WA.err?('<b style="color:var(--warn)">⚠ 仓单自动源: '+WA.err+'，已回退快照</b>　'):(WA?'<b style="color:var(--ok)">⚡自动</b>　':''))+((_wdTD>=2&&W.total>0)?'<b style="color:var(--warn)">⚠ 仓单快照未更新至 '+_wExp+'（现 '+W.date+'，落后'+_wdTD+'个交易日）</b>　':'')+(W.total===0&&_wdTD>=5?'<span style="color:var(--faint)">（数据源自 '+W.date+' 起持续零仓单，落后'+_wdTD+'个交易日）</span>　':'')+'🏷 注册仓单 <b>'+W.total+'</b> 张（'+esc(W.note)+'）· '+esc(W.warn)+'　<span style="color:var(--faint)">快照 '+W.date+'，DCE厂库标准仓单</span>'; }
     const rk=$('rankSnapTxt');
     if(rk){
       const oi=(S.live&&S.live.oi!=null)?S.live.oi:null;
