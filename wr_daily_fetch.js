@@ -1,8 +1,16 @@
-/* wr_daily_fetch.js — 鸡蛋仓单快照自动化管线（n109 + n127f env化 + n127g 内置留痕 + n148 合约切换）
+/* wr_daily_fetch.js — 鸡蛋仓单快照自动化管线（n109 + n127f env化 + n127g 内置留痕 + n148 合约切换 + n149 瞬时401自愈）
    每日随现货任务运行：TDX F9 仓单日报序列 → wrsnap.json → 推送 GitHub Pages
    n148: 盯防合约 JD2701→JD2702（现主力）——2701 已交割完毕 F9 不再产出，1 月起 2702 注册启动必须能被管线抓到；
          NO_DATA 判定加固（无「详细结果:」同样降级正常，防 F9 对 2702 返回无数据文本时解析段裸崩染红 workflow）
-   用法：node wr_daily_fetch.js   （需禁用沙箱联网；复用 .tdx_token.json，由 spot18 管线先行刷新）
+   n149 (2026-12-31): 修复 spot18-daily 12-30 三连败根因——TDX 服务端间歇性 init 401 "Unauthorized access"
+         （失败运行日志实证：TOKEN_CACHE_HIT exp_hours=18.75 令牌本身完好，同一令牌 init 200/401/401/200 随机交替，
+         属服务端节点缓存不一致的瞬时故障），A 管线(n134)自带 3 次取数重试幸存，本脚本此前 init/call
+         单发即死 exit 4 → Summary 判红 → 天天失败邮件。修复四件：
+         ①令牌获取对齐 A 管线三级自愈（缓存命中→refresh_token 无人值守刷新→headless 快速退出 exit 2）
+         ②init+call 整会话重试 3 次（退避 10s/20s，对齐 n134/n141 网络瞬时故障口径）
+         ③postJson 补 60s 超时防挂起拖垮任务窗口
+         ④响应解析兼容 result.content 与 content 双形态（A/B 两脚本此前各写一种，统一兼容）
+   用法：node wr_daily_fetch.js   （复用 .tdx_token.json，令牌过期时自动 refresh_token 刷新无需人工）
    云端：SPOT18_WORK=checkout目录 GITHUB_TOKEN=Secrets.GHTOKEN 自动适配
    FINAL: WR_PUSHED / WR_NO_CHANGE / WR_NO_DATA / FETCH_FAILED / PARSE_FAILED / PUSH_FAILED / NEED_INTERACTIVE_AUTH */
 const https = require('https');
@@ -14,6 +22,7 @@ const TOKEN_FILE = path.join(WORK, '.tdx_token.json');
 const GH_TOKEN_FILE = path.join(WORK, '.ghtoken');
 const OWNER = 'xizhenchao123', REPO = '-', BRANCH = 'main', PATH = 'wrsnap.json';
 const GH_TOKEN = process.env.GITHUB_TOKEN;
+const CLIENT_ID = 'client_bq9J42xID6xaJsOmpmrVaw';   /* n149: refresh_token 刷新所需（与 spot18_oauth_fetch 同一客户端） */
 const QUERY = 'JD2702 鸡蛋期货注册仓单：厂库标准仓单日度序列（仓单日报，最新日期与总量）';
 const WARN_TXT = '当前零仓单=无交割压制，空头无需逼仓担忧；2701已交割完毕（12-04前曾有零星注册后归零），2702为现主力，若出现每日数十张以上的连续快速注册=交割压制/现货供给压力预警信号，需盯住';
 
@@ -46,11 +55,28 @@ function api(method, urlPath, obj) {
     else res(req({ host: 'api.github.com', path: urlPath, method, headers: h }));
   });
 }
+/* n149③: postForm/postJson 补 60s 超时（对齐 n134——防挂起拖垮 10 分钟任务窗口） */
+function postForm(pathname, obj) {
+  return new Promise((res) => {
+    const body = new URLSearchParams(obj).toString();
+    const r = https.request({ host: 'auth.tdx.com.cn', path: pathname, method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': Buffer.byteLength(body), 'Accept': 'application/json' } }, (rs) => {
+      let s = ''; rs.on('data', (d) => s += d); rs.on('end', () => res({ code: rs.statusCode, body: s }));
+    });
+    r.on('error', (e) => res({ code: 0, body: 'ERR ' + e.message }));
+    r.setTimeout(60000, () => r.destroy(new Error('TIMEOUT 60s 无响应')));
+    r.write(body); r.end();
+  });
+}
 function postJson(pathname, obj, headers) {
   return new Promise((res) => {
     const body = JSON.stringify(obj);
     const h = Object.assign({ 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), 'Accept': 'application/json, text/event-stream' }, headers || {});
-    res(req({ host: 'txmcp.tdx.com.cn', port: 3001, path: pathname, method: 'POST', headers: h }, body));
+    const r = https.request({ host: 'txmcp.tdx.com.cn', port: 3001, path: pathname, method: 'POST', headers: h }, (rs) => {
+      let s = ''; rs.on('data', (d) => s += d); rs.on('end', () => res({ code: rs.statusCode, headers: rs.headers, body: s }));
+    });
+    r.on('error', (e) => res({ code: 0, headers: {}, body: 'ERR ' + e.message }));
+    r.setTimeout(60000, () => r.destroy(new Error('TIMEOUT 60s 无响应')));
+    r.write(body); r.end();
   });
 }
 function sseJson(body) {
@@ -60,22 +86,64 @@ function sseJson(body) {
 }
 function fmtD(y) { return y.slice(0, 4) + '-' + y.slice(4, 6) + '-' + y.slice(6, 8); }
 
-(async () => {
-  const c = JSON.parse(fs.readFileSync(TOKEN_FILE, 'utf8'));
-  if (!c.access_token || c.expires_at < Date.now() + 60000) { console.log('NEED_INTERACTIVE_AUTH wr 令牌过期且无刷新能力（spot18 管线应先行刷新）'); patrolLog('WR_AUTH_FAILED','令牌过期需人工授权'); process.exit(2); }
-  const auth = { Authorization: 'Bearer ' + c.access_token, 'MCP-Protocol-Version': '2024-11-05' };
-  const init = await postJson('/traemcp', { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'wr-daily', version: '1.0' } } }, auth);
-  if (init.code !== 200) { console.log('FINAL FETCH_FAILED init HTTP ' + init.code); patrolLog('WR_FETCH_FAILED','init HTTP'); process.exit(4); }
-  /* n127n: TDX 协议要求 session——init 响应头取 mcp-session-id，发 initialized 通知，后续 call 带上（此前漏此步致云端 call HTTP 400 "No valid session ID"） */
+/* n149④: 整会话取数（initialize → tools/call），任何一步失败返回 null 由外层重试 */
+async function fetchTextOnce(access, query) {
+  const auth = { Authorization: 'Bearer ' + access, 'MCP-Protocol-Version': '2024-11-05' };
+  const init = await postJson('/traemcp', { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'wr-daily', version: '1.1' } } }, auth);
+  console.log('INIT ' + init.code);
+  if (init.code !== 200) { console.log('INIT_FAIL ' + String(init.body).slice(0, 300)); return null; }
+  /* n127n: TDX 协议要求 session——init 响应头取 mcp-session-id，发 initialized 通知，后续 call 带上 */
   const sid = init.headers['mcp-session-id'];
   const h = Object.assign({}, auth, sid ? { 'mcp-session-id': sid } : {});
   await postJson('/traemcp', { jsonrpc: '2.0', method: 'notifications/initialized' }, h);
+  const call = await postJson('/traemcp', { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'tdx_futures_deep_info', arguments: { query: query } } }, h);
+  console.log('CALL ' + call.code);
+  if (call.code !== 200) { console.log('CALL_FAIL ' + String(call.body).slice(0, 300)); return null; }
+  let j; try { j = sseJson(call.body); } catch (e) { console.log('CALL_SSE_FAIL ' + String(call.body).slice(0, 200)); return null; }
+  const arr = (j && j.result && j.result.content) || (j && j.content) || null;
+  return (arr && arr[0] && arr[0].text) || '';
+}
 
-  const call = await postJson('/traemcp', { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'tdx_futures_deep_info', arguments: { query: QUERY } } }, h);
-  if (call.code !== 200) { console.log('FINAL FETCH_FAILED call HTTP ' + call.code + ' body=' + String(call.body).slice(0, 300)); patrolLog('WR_FETCH_FAILED','call HTTP '+call.code); process.exit(4); }   /* n127l: 打 body 前300字符定位 TDX 400 根因 */
-  let j; try { j = sseJson(call.body); } catch (e) { console.log('FINAL FETCH_FAILED SSE ' + call.body.slice(0, 200)); patrolLog('WR_FETCH_FAILED','SSE解析'); process.exit(4); }
-  const text = j && j.content && j.content[0] && j.content[0].text || '';
-  if (!text || text.indexOf('仓单') < 0 || text.indexOf('详细结果:') < 0) { console.log('FINAL WR_NO_DATA（TDX 源当前无仓单数据序列——零仓单属常态，线上快照保留不覆盖，视为正常）'); patrolLog('WR_NO_DATA','TDX无仓单数据零仓单常态',{wr:'NO_DATA'}); process.exit(0); }   /* n127p+n148: 降级为正常——防长期零仓单/合约切换过渡期把 workflow 天天染红 */
+(async () => {
+  /* n149①: 令牌三级获取（缓存命中→refresh_token 无人值守刷新→headless 快速退出），对齐 spot18_oauth_fetch acquireToken。
+     此前缺陷：只看文件 expires_at，未过期就直接用、服务端 401 单发即死；过期则 exit 2 把恢复责任全推给 A 管线 */
+  const c = (() => { try { return JSON.parse(fs.readFileSync(TOKEN_FILE, 'utf8')); } catch (e) { return null; } })();
+  let access = null;
+  if (c && c.access_token && c.expires_at > Date.now() + 60000) {
+    access = c.access_token;
+    console.log('TOKEN_CACHE_HIT exp_hours=' + ((c.expires_at - Date.now()) / 3600000).toFixed(2));
+  } else if (c && c.refresh_token) {
+    /* 刷新层重试（对齐 n141）：仅网络层失败(code=0)与 5xx 重试；4xx=刷新令牌真失效，重试无意义 */
+    let r = null;
+    for (let i = 0; i <= 2; i++) {
+      if (i) { console.log('RETRY_REFRESH ' + i + '/2 ' + (i * 10) + 's 后重试'); await new Promise((res) => setTimeout(res, i * 10000)); }
+      r = await postForm('/token', { grant_type: 'refresh_token', refresh_token: c.refresh_token, client_id: CLIENT_ID });
+      console.log('TOKEN_REFRESH_STATUS ' + r.code);
+      if (r.code === 200 || (r.code !== 0 && r.code < 500)) break;
+    }
+    try {
+      const j = JSON.parse(r.body);
+      if (j.access_token) {
+        /* 刷新响应可能不带 refresh_token（未轮换），保留旧刷新令牌防覆盖丢失（同 A 管线 saveTokenCache） */
+        const rec = { access_token: j.access_token, refresh_token: j.refresh_token || c.refresh_token, expires_at: Date.now() + (Number(j.expires_in) || 3600) * 1000, saved_at: new Date().toISOString() };
+        fs.writeFileSync(TOKEN_FILE, JSON.stringify(rec, null, 2), 'utf8');
+        access = j.access_token;
+        console.log('TOKEN_REFRESH_OK exp_hours=' + ((rec.expires_at - Date.now()) / 3600000).toFixed(2) + ' has_refresh=' + (rec.refresh_token ? 'yes' : 'no'));
+      }
+    } catch (e) { }
+    if (!access) console.log('TOKEN_REFRESH_FAIL ' + String(r.body).slice(0, 200));
+  }
+  if (!access) { console.log('NEED_INTERACTIVE_AUTH wr 令牌过期且刷新失败（headless 快速退出，patrol 按新鲜度兜底）'); patrolLog('WR_AUTH_FAILED', '令牌过期且刷新失败'); process.exit(2); }
+
+  /* n149②: 整会话重试 3 次（退避 10s/20s）——12-30 日志实证 TDX 间歇性 init 401 重试即可通过 */
+  let text = '';
+  for (let i = 1; i <= 3; i++) {
+    const t = await fetchTextOnce(access, QUERY);
+    if (t) { text = t; break; }
+    if (i < 3) { console.log('RETRY ' + i + '/2 会话瞬时失败，' + (i * 10) + 's 后重试'); await new Promise((res) => setTimeout(res, i * 10000)); }
+  }
+  if (!text) { console.log('FINAL FETCH_FAILED 会话3次重试均失败'); patrolLog('WR_FETCH_FAILED', '会话重试3次均失败'); process.exit(4); }
+  if (text.indexOf('仓单') < 0 || text.indexOf('详细结果:') < 0) { console.log('FINAL WR_NO_DATA（TDX 源当前无仓单数据序列——零仓单属常态，线上快照保留不覆盖，视为正常）'); patrolLog('WR_NO_DATA','TDX无仓单数据零仓单常态',{wr:'NO_DATA'}); process.exit(0); }   /* n127p+n148: 降级为正常——防长期零仓单/合约切换过渡期把 workflow 天天染红 */
 
   /* 解析：找最新日期行与总量，取最后5天序列（零仓单也正常保留，源稀疏）；n148: 解析兜底——列结构变化时优雅退出保留旧快照 */
   let res, set, cols, rows;
