@@ -108,6 +108,18 @@ function findSet(o, depth) {
   return null;
 }
 
+/* n155d: 深度递归收集全部 {columns,data} 表格（与挖掘脚本 tdx_mine_fetch.js 同款，12-31 挖掘实跑验证）——
+   新结构真实表格深度不定且可能在 findSet 深度4限之外（挖掘运行实证无 executions 包装、表格埋藏更深）；
+   含字符串化JSON；列名归一化为字符串（兼容 {name:...} 对象列，下游 cols.map(String) 才不会得到 [object Object]） */
+function collectTables(o, depth, out) {
+  if (out.length > 30 || depth > 8) return;
+  if (typeof o === 'string') { if (o.length > 50 && (o[0] === '{' || o[0] === '[')) { try { collectTables(JSON.parse(o), depth + 1, out); } catch (e) { } } return; }
+  if (!o || typeof o !== 'object') return;
+  if (Array.isArray(o)) { for (const x of o) collectTables(x, depth + 1, out); return; }
+  if (o.columns && (o.data || o.rows)) { out.push(o); return; }
+  for (const k of Object.keys(o)) collectTables(o[k], depth + 1, out);
+}
+
 /* n149④: 整会话取数（initialize → tools/call），任何一步失败返回 null 由外层重试。
    文本提取改为多候选：A/B 两脚本此前各写一种响应形态（j.result.content vs j.content），现收集全部 content 块，
    优先取含「详细结果:」的块，其次含「仓单」的块，最后取最长块——对 TDX 改版（多块/换形态）稳健 */
@@ -192,7 +204,24 @@ async function fetchTextOnce(access, query) {
   const dj = text.indexOf('详细结果:');
   let res = null;
   try { res = JSON.parse(text.slice(dj + 5).trim()); } catch (e) { res = null; }
-  set = res ? findSet(res, 0) : null;
+  /* n155d: 选表——按「日期列+总量列」过滤取行数最多者（挖掘脚本同款，实证可解析新结构），findSet 兜底旧路径 */
+  let set = null;
+  if (res) {
+    const tabs = [];
+    collectTables(res, 0, tabs);
+    const cand = [];
+    for (const tb of tabs) {
+      const cs = tb.columns.map((x) => String((x && x.name) || x));
+      const rr = tb.data || tb.rows || [];
+      if (!rr.length) continue;
+      const dk = cs.findIndex((c) => /trade_date|trading_date|^date$|日期/i.test(c));
+      const tk = cs.findIndex((c) => /total|quantity|仓单|总量|regist|receipt/i.test(c));
+      if (dk >= 0 && tk >= 0) cand.push({ cols: cs, rows: rr, rn: rr.length });
+    }
+    cand.sort((a, b) => b.rn - a.rn);
+    if (cand.length) set = { columns: cand[0].cols, data: cand[0].rows };
+  }
+  if (!set) set = res ? findSet(res, 0) : null;
   if (!set || !set.columns) {
     const d = res && res.data;
     console.log('FINAL PARSE_FAILED 结构未识别 resIsArr=' + Array.isArray(res) + ' resKeys=' + Object.keys(res || {}).join(',').slice(0, 120) +
