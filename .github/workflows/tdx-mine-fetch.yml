@@ -1,0 +1,59 @@
+name: tdx-mine-fetch
+# n155: 一次性数据挖掘（非日常管线）——手动 dispatch 触发，仓单全市场500行序列固化 wr_series_full.json
+# ①季节性/③基差分位/④蛋鸡苗淘汰鸡零TDX积分（spot18.json hist + 新浪JD0 + cvonet已有），本 workflow 仅补②这1次调用
+concurrency:
+  group: spot18-tdx
+  cancel-in-progress: false
+permissions:
+  contents: read
+on:
+  workflow_dispatch: {}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Restore TDX token from secrets
+        env:
+          TDX_SECRET: ${{ secrets.TDXTOKEN_JSON }}
+        run: |
+          printf '%s' "$TDX_SECRET" > .tdx_token.json
+          node -e "JSON.parse(require('fs').readFileSync('.tdx_token.json','utf8')); console.log('TOKEN_JSON_VALID')"
+      - name: Mine — wr series fetch
+        id: mine
+        env:
+          SPOT18_WORK: ${{ github.workspace }}
+          GITHUB_TOKEN: ${{ secrets.GHTOKEN }}
+        run: node tdx_mine_fetch.js
+      - name: Write back rotated token
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GHTOKEN }}
+        run: |
+          python3 -m pip install --quiet pynacl
+          python3 - <<'PY'
+          import os, json, base64, urllib.request
+          from nacl import encoding, public
+          t = os.environ['GH_TOKEN']
+          new = open('.tdx_token.json', 'rb').read()
+          if not new.strip(): raise SystemExit(0)
+          req = urllib.request.Request('https://api.github.com/repos/xizhenchao123/-/actions/secrets/public-key',
+              headers={'Authorization': 'Bearer ' + t, 'Accept': 'application/vnd.github+json'})
+          pk = json.load(urllib.request.urlopen(req))
+          sealed = public.SealedBox(public.PublicKey(pk['key'].encode('utf-8'), encoding.Base64Encoder())).encrypt(new)
+          body = json.dumps({'encrypted_value': base64.b64encode(sealed).decode('utf-8'), 'key_id': pk['key_id']}).encode('utf-8')
+          req = urllib.request.Request('https://api.github.com/repos/xizhenchao123/-/actions/secrets/TDXTOKEN_JSON',
+              data=body, headers={'Authorization': 'Bearer ' + t, 'Accept': 'application/vnd.github+json',
+              'Content-Type': 'application/json'}, method='PUT')
+          urllib.request.urlopen(req)
+          print('SECRET_WRITEBACK OK')
+          PY
+      - name: Summary
+        if: always()
+        run: |
+          echo "Mine outcome: ${{ steps.mine.outcome }}"
+          test '${{ steps.mine.outcome }}' = 'failure' && exit 1
