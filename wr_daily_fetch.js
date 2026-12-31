@@ -86,7 +86,9 @@ function sseJson(body) {
 }
 function fmtD(y) { return y.slice(0, 4) + '-' + y.slice(4, 6) + '-' + y.slice(6, 8); }
 
-/* n149④: 整会话取数（initialize → tools/call），任何一步失败返回 null 由外层重试 */
+/* n149④: 整会话取数（initialize → tools/call），任何一步失败返回 null 由外层重试。
+   文本提取改为多候选：A/B 两脚本此前各写一种响应形态（j.result.content vs j.content），现收集全部 content 块，
+   优先取含「详细结果:」的块，其次含「仓单」的块，最后取最长块——对 TDX 改版（多块/换形态）稳健 */
 async function fetchTextOnce(access, query) {
   const auth = { Authorization: 'Bearer ' + access, 'MCP-Protocol-Version': '2024-11-05' };
   const init = await postJson('/traemcp', { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'wr-daily', version: '1.1' } } }, auth);
@@ -100,8 +102,16 @@ async function fetchTextOnce(access, query) {
   console.log('CALL ' + call.code);
   if (call.code !== 200) { console.log('CALL_FAIL ' + String(call.body).slice(0, 300)); return null; }
   let j; try { j = sseJson(call.body); } catch (e) { console.log('CALL_SSE_FAIL ' + String(call.body).slice(0, 200)); return null; }
-  const arr = (j && j.result && j.result.content) || (j && j.content) || null;
-  return (arr && arr[0] && arr[0].text) || '';
+  const blocks = [];
+  const rc = j && j.result && j.result.content, cc = j && j.content;
+  if (Array.isArray(rc)) rc.forEach((b) => { if (b && b.text) blocks.push(b.text); });
+  if (Array.isArray(cc)) cc.forEach((b) => { if (b && b.text) blocks.push(b.text); });
+  if (!blocks.length) { console.log('CALL_NO_TEXT sseKeys=' + Object.keys(j || {}).join(',')); return null; }
+  const cand = blocks.filter((t) => t.indexOf('详细结果:') >= 0);
+  if (cand.length) return cand[0];
+  const wr = blocks.filter((t) => t.indexOf('仓单') >= 0);
+  if (wr.length) return wr[0];
+  return blocks.sort((a, b) => b.length - a.length)[0];
 }
 
 (async () => {
@@ -145,16 +155,27 @@ async function fetchTextOnce(access, query) {
   if (!text) { console.log('FINAL FETCH_FAILED 会话3次重试均失败'); patrolLog('WR_FETCH_FAILED', '会话重试3次均失败'); process.exit(4); }
   if (text.indexOf('仓单') < 0 || text.indexOf('详细结果:') < 0) { console.log('FINAL WR_NO_DATA（TDX 源当前无仓单数据序列——零仓单属常态，线上快照保留不覆盖，视为正常）'); patrolLog('WR_NO_DATA','TDX无仓单数据零仓单常态',{wr:'NO_DATA'}); process.exit(0); }   /* n127p+n148: 降级为正常——防长期零仓单/合约切换过渡期把 workflow 天天染红 */
 
-  /* 解析：找最新日期行与总量，取最后5天序列（零仓单也正常保留，源稀疏）；n148: 解析兜底——列结构变化时优雅退出保留旧快照 */
+  /* 解析：找最新日期行与总量，取最后5天序列（零仓单也正常保留，源稀疏）；n148: 解析兜底——列结构变化时优雅退出保留旧快照；
+     n149b: 自适应结构（result_sets/result_set/数组/直接对象四形态）+ 失败时打印结构诊断（云端取证用） */
   let res, set, cols, rows;
   try {
     const dj = text.indexOf('详细结果:');
     res = JSON.parse(text.slice(dj + 5).trim());
-    set = res.result_sets[0];
-    cols = set.columns;
-    rows = set.data || set.rows || [];
-  } catch (e) { console.log('FINAL PARSE_FAILED 解析异常 ' + e.message.slice(0, 120) + '——线上快照保留不覆盖'); patrolLog('WR_PARSE_FAILED','解析异常'+e.message.slice(0,60)); process.exit(4); }
-  if (!rows.length) { console.log('FINAL PARSE_FAILED 未找到date序列'); patrolLog('WR_PARSE_FAILED','未找到date序列'); process.exit(4); }
+  } catch (e) {
+    console.log('FINAL PARSE_FAILED JSON异常 ' + e.message.slice(0, 100) + ' | textHead=' + text.slice(0, 200).replace(/\s+/g, ' '));
+    patrolLog('WR_PARSE_FAILED', 'JSON异常' + e.message.slice(0, 60)); process.exit(4);
+  }
+  if (res && res.result_sets && res.result_sets[0]) set = res.result_sets[0];
+  else if (Array.isArray(res) && res[0]) set = res[0];
+  else if (res && res.result_set && res.result_set[0]) set = res.result_set[0];
+  else if (res && res.columns) set = res;
+  if (!set || !set.columns) {
+    console.log('FINAL PARSE_FAILED 结构未识别 resIsArr=' + Array.isArray(res) + ' resKeys=' + Object.keys(res || {}).join(',').slice(0, 100) + ' | resHead=' + JSON.stringify(res).slice(0, 400) + ' | textHead=' + text.slice(0, 200).replace(/\s+/g, ' '));
+    patrolLog('WR_PARSE_FAILED', '结构未识别'); process.exit(4);
+  }
+  cols = set.columns;
+  rows = set.data || set.rows || [];
+  if (!rows.length) { console.log('FINAL PARSE_FAILED 未找到date序列 rows=0 cols=' + JSON.stringify(cols).slice(0, 200)); patrolLog('WR_PARSE_FAILED','未找到date序列'); process.exit(4); }
 
   const dIdx = cols.indexOf('trade_date');
   const tIdx = cols.indexOf('total_registration') >= 0 ? cols.indexOf('total_registration') : cols.indexOf('total_registered');
