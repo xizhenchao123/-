@@ -84,7 +84,15 @@ function sseJson(body) {
   if (lines.length) { for (let i = lines.length - 1; i >= 0; i--) { try { return JSON.parse(lines[i]); } catch (e) { } } }
   return JSON.parse(body);
 }
-function fmtD(y) { return y.slice(0, 4) + '-' + y.slice(4, 6) + '-' + y.slice(6, 8); }
+/* n149c: 日期归一化——兼容 YYYYMMDD 与 YYYY-MM-DD（TDX 改版后日期格式可能变化） */
+function normD(v) {
+  const s = String(v === undefined || v === null ? '' : v).trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0');
+  m = s.match(/^(\d{8})/);
+  if (m) return m[1].slice(0, 4) + '-' + m[1].slice(4, 6) + '-' + m[1].slice(6, 8);
+  return null;
+}
 
 /* n149c: 递归表格搜索——TDX 12-31 实测返回结构从裸 {result_sets:[...]} 改版为包装层
    {status,query,selected_tool,parameters,missing_params,data,answer,debug}，真实表格深度不定
@@ -190,24 +198,48 @@ async function fetchTextOnce(access, query) {
   rows = set.data || set.rows || [];
   if (!rows.length) { console.log('FINAL PARSE_FAILED 未找到date序列 rows=0 cols=' + JSON.stringify(cols).slice(0, 200)); patrolLog('WR_PARSE_FAILED','未找到date序列'); process.exit(4); }
 
-  const dIdx = cols.indexOf('trade_date');
-  const tIdx = cols.indexOf('total_registration') >= 0 ? cols.indexOf('total_registration') : cols.indexOf('total_registered');
-  const seq = rows.map((r) => ({ d: fmtD(r[dIdx]), t: +r[tIdx] || 0 }));
-  const last = seq[seq.length - 1];
-  const date = last.d;
-  const total = last.t;
-  const last5 = seq.slice(-5);
-  const recentZero = last5.every((r) => r.t === 0);
-  const totalRecent = last5.reduce((s, r) => s + r.t, 0);
+  /* n149c: 列识别自适应——12-31 云端实跑实锤 TDX 改版后列名不再是 trade_date（fmtD(undefined) 裸崩）。
+     支持数组行/对象行双形态，列名模糊匹配（trade_date/date/日期、total_regist/仓单/总量），
+     识别失败打印 cols+row0 诊断；整段 try/catch 保证不再无 FINAL 裸崩 */
+  const colsArr = Array.isArray(cols) ? cols.map(String) : [];
+  const r0 = rows[0];
+  const isObjRow = r0 && typeof r0 === 'object' && !Array.isArray(r0);
+  let dIdx = -1, tIdx = -1, dKey = null, tKey = null;
+  if (isObjRow) {
+    dKey = Object.keys(r0).find((k) => /trade_date|trading_date|^date$|日期/i.test(k)) || null;
+    tKey = Object.keys(r0).find((k) => /total_regist|注册仓单|仓单总量|总量/i.test(k)) || null;
+    if (!tKey) tKey = Object.keys(r0).find((k) => /total|仓单|regist/i.test(k)) || null;
+  } else {
+    dIdx = colsArr.findIndex((c) => /trade_date|trading_date|^date$|日期/i.test(c));
+    tIdx = colsArr.findIndex((c) => /total_regist|注册仓单|仓单总量|总量/i.test(c));
+    if (tIdx < 0) tIdx = colsArr.findIndex((c) => /total|仓单|regist/i.test(c));
+  }
+  const dumpCols = 'cols=' + JSON.stringify(cols).slice(0, 300) + ' row0=' + JSON.stringify(r0).slice(0, 200);
+  let date = null, total = 0, series = [], payload = null;
+  try {
+    if ((isObjRow && !dKey) || (!isObjRow && dIdx < 0)) { console.log('FINAL PARSE_FAILED 未识别日期列 ' + dumpCols); patrolLog('WR_PARSE_FAILED', '未识别日期列'); process.exit(4); }
+    if ((isObjRow && !tKey) || (!isObjRow && tIdx < 0)) { console.log('FINAL PARSE_FAILED 未识别仓单列 ' + dumpCols); patrolLog('WR_PARSE_FAILED', '未识别仓单列'); process.exit(4); }
+    const seq = rows.map((r) => ({ d: normD(isObjRow ? r[dKey] : r[dIdx]), t: +((isObjRow ? r[tKey] : r[tIdx]) || 0) || 0 })).filter((x) => x.d);
+    if (!seq.length) { console.log('FINAL PARSE_FAILED 无有效日期行 ' + dumpCols); patrolLog('WR_PARSE_FAILED', '无有效日期行'); process.exit(4); }
+    const last = seq[seq.length - 1];
+    date = last.d;
+    total = last.t;
+    const last5 = seq.slice(-5);
+    const recentZero = last5.every((r) => r.t === 0);
+    const totalRecent = last5.reduce((s, r) => s + r.t, 0);
 
-  let note;
-  if (total === 0 && recentZero) note = '持续零仓单（数据源近5个交易日均为0）';
-  else if (total === 0) note = '当前零仓单（近期曾有注册后注销/归零）；近5日：' + last5.map((r) => r.d + '=' + r.t).join('、');
-  else note = '注册仓单中，关注是否连续放量；近5日：' + last5.map((r) => r.d + '=' + r.t).join('、');
+    let note;
+    if (total === 0 && recentZero) note = '持续零仓单（数据源近5个交易日均为0）';
+    else if (total === 0) note = '当前零仓单（近期曾有注册后注销/归零）；近5日：' + last5.map((r) => r.d + '=' + r.t).join('、');
+    else note = '注册仓单中，关注是否连续放量；近5日：' + last5.map((r) => r.d + '=' + r.t).join('、');
 
-  const series = seq.map((r) => ({ date: r.d, total: r.t }));
-  const payload = { date, total, note, warn: WARN_TXT, series, updated: new Date().toISOString(), src: 'TDX F9 仓单日报（tdx_futures_deep_info 自动管线 n109）' };
-  console.log('PARSE latest=' + date + ' total=' + total + ' rows=' + rows.length + ' | ' + note);
+    series = seq.map((r) => ({ date: r.d, total: r.t }));
+    payload = { date, total, note, warn: WARN_TXT, series, updated: new Date().toISOString(), src: 'TDX F9 仓单日报（tdx_futures_deep_info 自动管线 n109）' };
+    console.log('PARSE latest=' + date + ' total=' + total + ' rows=' + rows.length + ' | ' + note);
+  } catch (e) {
+    console.log('FINAL PARSE_FAILED 序列构建异常 ' + e.message.slice(0, 100) + ' ' + dumpCols);
+    patrolLog('WR_PARSE_FAILED', '序列构建异常' + e.message.slice(0, 60)); process.exit(4);
+  }
 
   /* 推送 */
   const gr = await api('GET', '/repos/' + OWNER + '/' + REPO + '/contents/' + PATH + '?ref=' + BRANCH);
