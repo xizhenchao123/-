@@ -86,6 +86,20 @@ function sseJson(body) {
 }
 function fmtD(y) { return y.slice(0, 4) + '-' + y.slice(4, 6) + '-' + y.slice(6, 8); }
 
+/* n149c: 递归表格搜索——TDX 12-31 实测返回结构从裸 {result_sets:[...]} 改版为包装层
+   {status,query,selected_tool,parameters,missing_params,data,answer,debug}，真实表格深度不定
+   （data 可能是对象/数组/字符串化JSON）。自动寻找 {columns, data|rows} 表格形态，深度限4层 */
+function findSet(o, depth) {
+  if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { return null; } }
+  if (!o || typeof o !== 'object' || depth > 4) return null;
+  if (o.columns && (o.data || o.rows)) return o;
+  if (Array.isArray(o)) { for (const x of o) { const s = findSet(x, depth + 1); if (s) return s; } return null; }
+  for (const k of ['result_sets', 'result_set', 'data', 'result', 'rows', 'tables']) {
+    if (o[k] !== undefined && o[k] !== null) { const s = findSet(o[k], depth + 1); if (s) return s; }
+  }
+  return null;
+}
+
 /* n149④: 整会话取数（initialize → tools/call），任何一步失败返回 null 由外层重试。
    文本提取改为多候选：A/B 两脚本此前各写一种响应形态（j.result.content vs j.content），现收集全部 content 块，
    优先取含「详细结果:」的块，其次含「仓单」的块，最后取最长块——对 TDX 改版（多块/换形态）稳健 */
@@ -156,21 +170,20 @@ async function fetchTextOnce(access, query) {
   if (text.indexOf('仓单') < 0 || text.indexOf('详细结果:') < 0) { console.log('FINAL WR_NO_DATA（TDX 源当前无仓单数据序列——零仓单属常态，线上快照保留不覆盖，视为正常）'); patrolLog('WR_NO_DATA','TDX无仓单数据零仓单常态',{wr:'NO_DATA'}); process.exit(0); }   /* n127p+n148: 降级为正常——防长期零仓单/合约切换过渡期把 workflow 天天染红 */
 
   /* 解析：找最新日期行与总量，取最后5天序列（零仓单也正常保留，源稀疏）；n148: 解析兜底——列结构变化时优雅退出保留旧快照；
-     n149b: 自适应结构（result_sets/result_set/数组/直接对象四形态）+ 失败时打印结构诊断（云端取证用） */
-  let res, set, cols, rows;
-  try {
-    const dj = text.indexOf('详细结果:');
-    res = JSON.parse(text.slice(dj + 5).trim());
-  } catch (e) {
-    console.log('FINAL PARSE_FAILED JSON异常 ' + e.message.slice(0, 100) + ' | textHead=' + text.slice(0, 200).replace(/\s+/g, ' '));
-    patrolLog('WR_PARSE_FAILED', 'JSON异常' + e.message.slice(0, 60)); process.exit(4);
-  }
-  if (res && res.result_sets && res.result_sets[0]) set = res.result_sets[0];
-  else if (Array.isArray(res) && res[0]) set = res[0];
-  else if (res && res.result_set && res.result_set[0]) set = res.result_set[0];
-  else if (res && res.columns) set = res;
+     n149b/c: findSet 递归结构搜索（TDX 12-31 改版为包装层结构）+ 失败时打印深层诊断（云端取证用） */
+  let set, cols, rows;
+  const dj = text.indexOf('详细结果:');
+  let res = null;
+  try { res = JSON.parse(text.slice(dj + 5).trim()); } catch (e) { res = null; }
+  set = res ? findSet(res, 0) : null;
   if (!set || !set.columns) {
-    console.log('FINAL PARSE_FAILED 结构未识别 resIsArr=' + Array.isArray(res) + ' resKeys=' + Object.keys(res || {}).join(',').slice(0, 100) + ' | resHead=' + JSON.stringify(res).slice(0, 400) + ' | textHead=' + text.slice(0, 200).replace(/\s+/g, ' '));
+    const d = res && res.data;
+    console.log('FINAL PARSE_FAILED 结构未识别 resIsArr=' + Array.isArray(res) + ' resKeys=' + Object.keys(res || {}).join(',').slice(0, 120) +
+      ' | dataType=' + (d === undefined ? 'undef' : d === null ? 'null' : Array.isArray(d) ? 'array[' + d.length + ']' : typeof d) +
+      (d && typeof d === 'object' && !Array.isArray(d) ? ' dataKeys=' + Object.keys(d).join(',').slice(0, 120) : '') +
+      (typeof d === 'string' ? ' dataHead=' + d.slice(0, 200).replace(/\s+/g, ' ') : '') +
+      ' | answerHead=' + String(res && res.answer || '').slice(0, 200).replace(/\s+/g, ' ') +
+      ' | textHead=' + text.slice(0, 200).replace(/\s+/g, ' '));
     patrolLog('WR_PARSE_FAILED', '结构未识别'); process.exit(4);
   }
   cols = set.columns;
