@@ -68,30 +68,33 @@ function normD(v) {
   if (m) return m[1].slice(0, 4) + '-' + m[1].slice(4, 6) + '-' + m[1].slice(6, 8);
   return null;
 }
-/* n155: 确定性选表——按 executions[].tool_id 含 warehouse_receipt 优先，再看 result_sets 内
-   「日期列+总量列」且行数最多的表；杜绝 findSet 抓到 delivery_latest_date 1行表的首表陷阱 */
+/* n155b: 深度递归收集所有表格形态（TDX 12-31 改版后真实表格深度不定，data 可能是对象/数组/字符串化JSON），
+   不再猜 executions 位置——凡 {columns, data|rows} 都算候选，按「日期列+总量列」过滤后取行数最多者；
+   诊断信息落盘 wr_raw_debug.txt 到仓库，失败也不用再烧一次调用 */
+function collectTables(o, depth, out) {
+  if (out.length > 30 || depth > 8) return;
+  if (typeof o === 'string') { if (o.length > 50 && (o[0] === '{' || o[0] === '[')) { try { collectTables(JSON.parse(o), depth + 1, out); } catch (e) { } } return; }
+  if (!o || typeof o !== 'object') return;
+  if (Array.isArray(o)) { for (const x of o) collectTables(x, depth + 1, out); return; }
+  if (o.columns && (o.data || o.rows)) { out.push(o); return; }
+  for (const k of Object.keys(o)) collectTables(o[k], depth + 1, out);
+}
 function pickTable(res) {
-  const exs = ((res && res.data && res.data.executions) || (res && res.executions) || []);
-  let diag = 'execs=' + exs.map((e) => e.tool_id).join('|');
+  const out = [];
+  collectTables(res, 0, out);
   const cand = [];
-  const scanSets = (exec) => {
-    const sets = ((exec && exec.data && exec.data.result_sets) || (exec && exec.result_sets) || []);
-    for (const s of sets) {
-      if (!s || !s.columns || !(s.data || s.rows)) continue;
-      const cols = s.columns.map((c) => String((c && c.name) || c));
-      const rows = s.data || s.rows || [];
-      if (!rows.length) continue;
-      const dk = cols.findIndex((c) => /trade_date|trading_date|^date$|日期/.test(c));
-      const tk = cols.findIndex((c) => /total|quantity|仓单|总量|regist/.test(c));
-      if (dk >= 0 && tk >= 0) cand.push({ cols, rows, dk, tk, tool: exec.tool_id || '' });
-    }
-  };
-  const wrExec = exs.filter((e) => /warehouse_receipt|仓单/i.test(e.tool_id || ''));
-  (wrExec.length ? wrExec : exs).forEach(scanSets);
-  if (!cand.length && exs.length) exs.forEach(scanSets);
-  if (!cand.length) return { table: null, diag: diag + ' noCandidate' };
+  for (const s of out) {
+    const cols = s.columns.map((c) => String((c && c.name) || c));
+    const rows = s.data || s.rows || [];
+    if (!rows.length) continue;
+    const dk = cols.findIndex((c) => /trade_date|trading_date|^date$|日期/.test(c));
+    const tk = cols.findIndex((c) => /total|quantity|仓单|总量|regist|receipt/.test(c));
+    if (dk >= 0 && tk >= 0) cand.push({ cols, rows, dk, tk });
+  }
+  const diag = 'tables=' + out.map((t) => t.columns.map((c) => String((c && c.name) || c)).join('/') + ':' + (t.data || t.rows || []).length).join(' | ');
+  if (!cand.length) return { table: null, diag: diag.slice(0, 900) };
   cand.sort((a, b) => b.rows.length - a.rows.length);
-  return { table: cand[0], diag: diag + ' picked=' + cand[0].tool + ' rows=' + cand[0].rows.length + ' all=' + cand.map((c) => c.tool + ':' + c.rows.length).join(',') };
+  return { table: cand[0], diag: ('picked rows=' + cand[0].rows.length + ' | ' + diag).slice(0, 900) };
 }
 async function fetchOnce(access) {
   const auth = { Authorization: 'Bearer ' + access, 'MCP-Protocol-Version': '2024-11-05' };
@@ -162,7 +165,16 @@ async function fetchOnce(access) {
   try { res = JSON.parse(text.slice(text.indexOf('详细结果:') + 5).trim()); } catch (e) { res = null; }
   const { table, diag } = pickTable(res);
   console.log('PICK ' + diag);
-  if (!table) { console.log('FINAL PARSE_FAILED 未找到日期+总量表 ' + diag); process.exit(4); }
+  if (!table) {
+    /* n155b: 诊断落盘（失败不再烧调用——原始响应固化到仓库供离线分析） */
+    console.log('RES_KEYS=' + Object.keys(res || {}).join(','));
+    console.log('RES_HEAD=' + JSON.stringify(res).slice(0, 1200));
+    const dbg = { message: 'n155b parse诊断', updated: new Date().toISOString(), textHead: text.slice(0, 3000), resHead: JSON.stringify(res).slice(0, 6000), diag };
+    await api('PUT', '/repos/' + OWNER + '/' + REPO + '/contents/wr_raw_debug.json', {
+      message: 'n155b: 解析失败诊断落盘', content: Buffer.from(JSON.stringify(dbg)).toString('base64'), branch: BRANCH
+    }).then((r2) => console.log('DEBUG_DUMP ' + r2.code)).catch(() => { });
+    console.log('FINAL PARSE_FAILED 未找到日期+总量表 ' + diag.slice(0, 300)); process.exit(4);
+  }
   const cols = table.cols, rows = table.rows;
   const byD = new Map();
   for (const r of rows) {
