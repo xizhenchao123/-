@@ -10,6 +10,12 @@ name: spot18-patrol
 #       算成功不告警；新增 token 写回步（patrol 补推可能刷新令牌，原版不写回=轮换丢失隐患）；
 #       n149b: Escalate 加冷却窗口（近12轮巡检有失败→本轮不重复升级）——12-31 实测 TDX 401 间歇抖动期
 #       STALE_WR+补推失败会连环红，冷却后单次持续故障约12小时最多提醒一次，拒绝告警轰炸
+# n153: 并发锁+最小权限——与 spot18-daily 共用组（错峰失效时不并发碰 TDX 令牌写回），排队串行
+concurrency:
+  group: spot18-tdx
+  cancel-in-progress: false
+permissions:
+  contents: read
 on:
   schedule:
     - cron: '10 * * * *'
@@ -28,10 +34,12 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Restore TDX token
+      - name: Restore TDX token from secrets
         env:
           TDX_SECRET: ${{ secrets.TDXTOKEN_JSON }}
-        run: printf '%s' "$TDX_SECRET" > .tdx_token.json
+        run: |
+          printf '%s' "$TDX_SECRET" > .tdx_token.json
+          node -e "JSON.parse(require('fs').readFileSync('.tdx_token.json','utf8')); console.log('TOKEN_JSON_VALID')"   # n153: 对齐 daily 的令牌 JSON 校验，坏令牌早失败早暴露
 
       - name: Fetch current online data
         run: |

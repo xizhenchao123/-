@@ -20,6 +20,12 @@ name: spot18-daily
 #       幕后真凶是 B 链每小时+A 链每小时叠加烧配额）。①B 脚本内置窗口守卫：仓单日频数据只在北京 17~22 点
 #       调 TDX（6 班够覆盖发布延迟），其余时段零配额退出；②A 步夜间跳过：0~7 点现货价格不变，不拉取不烧配额。
 #       总配额消耗减半以上，A 主链独享充裕配额；替代数据源已验证不可行（大商所官网瑞数反爬新旧端点全 412）
+# n153: 并发锁+最小权限——schedule 漂移（自家注释实录曾漂 6~16h）可令两班重叠，共用组排队串行防 TDX 令牌写回竞态/重复补推
+concurrency:
+  group: spot18-tdx
+  cancel-in-progress: false
+permissions:
+  contents: read
 on:
   schedule:
     - cron: '40 * * * *'
