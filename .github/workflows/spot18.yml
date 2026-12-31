@@ -8,6 +8,14 @@ name: spot18-daily
 #       管线幂等（PARSE_NO_CHANGE / WR_NO_DATA / WR_NO_CHANGE 均不推送），多跑=多检查，绝不强行推无新数据
 # n133: 每2小时兜底仍被漂移吞班（12-14 白天 04:40Z/06:40Z 两班未触发）——加密为每小时一班（UTC 40 分）；
 #       幂等不重复推送，公共仓库 Actions 免费；与 spot18_patrol(10分) 错峰 30 分钟防 TDX token 写回并发
+# n149: 12-30 三连败根治（失败邮件反复骚扰问题一次到底）——根因=TDX 服务端间歇性 init 401 "Unauthorized access"
+#       （同一有效令牌 init 200/401 交替，失败日志实证），B 管线 wr_daily_fetch.js 无重试单发即死 exit 4。
+#       三层修复，只通知真问题：
+#       ①根因层：B 脚本补齐 A 同款自愈（会话级重试3次+令牌三级获取+60s超时），详见脚本 n149 注释
+#       ②通知层：Summary 只在 spot18 主链(A)失败时 exit 1 发失败通知；wr 辅助链(B)失败降级为 ::warning
+#         （Actions 页面可见但不触发失败邮件），wr 数据由 patrol 按新鲜度兜底
+#       ③兜底层：spot18_patrol judge_wr 升级为真实新鲜度判定，wr 连续5日未更新→自动补推→补推也失败才
+#         exit 1 升级告警（此时才是真需人工干预）；杜绝「辅助链抖动天天发失败邮件」与「静默烂掉无人知」两个极端
 on:
   schedule:
     - cron: '40 * * * *'
@@ -15,7 +23,7 @@ on:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15   # n149: 10→15（A/B 各带 3 次重试 + 60s 超时的最坏情况预算）
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -78,12 +86,15 @@ jobs:
           PY
         continue-on-error: true
 
-      - name: Summary — 显式判定真实结局（防假绿）
+      - name: Summary — 只有 spot18 主链失败才染红发通知（wr 失败降级警告，patrol 兜底）  # n149
         if: always()
         run: |
           echo '===== PIPELINE SUMMARY ====='
           echo "PipelineA spot18 outcome: ${{ steps.pipeA.outcome }}"
           echo "PipelineB wr outcome: ${{ steps.pipeB.outcome }}"
           test '${{ steps.pipeA.outcome }}' = 'failure' && exit 1
-          test '${{ steps.pipeB.outcome }}' = 'failure' && exit 1
+          if [ '${{ steps.pipeB.outcome }}' = 'failure' ]; then
+            echo "::warning::wr 辅助链本次失败（非致命降级：不触发失败邮件；patrol 按新鲜度自动补推，wr 连续5日未更新且补推失败才会升级告警）"
+            echo '⚠️ wr 辅助链本次失败（降级不告警，patrol 兜底）' >> "$GITHUB_STEP_SUMMARY"
+          fi
           echo '===== END ====='

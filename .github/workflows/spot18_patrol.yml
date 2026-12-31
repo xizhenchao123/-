@@ -3,7 +3,11 @@ name: spot18-patrol
 # n127m: 双时段 08:30/09:30（北京）防 GitHub schedule 跳过
 # n130: 巡检自身也被漂移跳过（12-14 两个时段均未触发）——加密为五时段 08:30/08:50/09:10/09:30/09:50（北京），幂等可重复
 # n133: 五时段 cron 12-14 又全部未触发（漂移吞班，全天仅手动 dispatch 跑过）——改为每小时一班（UTC 10 分），
-#       与 spot18-daily(40 分) 错峰 30 分钟防 TDX token 写回并发；判定幂等（OK 不动 / STALE 才补推 / wr 稀疏恒 OK）
+#       与 spot18-daily(40 分) 错峰 30 分钟防 TDX token 写回并发；判定幂等（OK 不动 / STALE 才补推）
+# n149: wr 判定从「恒 OK」升级为真实新鲜度判定（原版 judge_wr 恒 OK=wr 链烂掉无人知的盲区）——
+#       wr 连续5个自然日未更新 → STALE_WR → 自动补推 → 补推失败才 exit 1 升级告警（真需人工干预才通知）；
+#       补推步加 continue-on-error+id，由 Escalate 步统一裁决；零仓单/节假日源稀疏时补推返回 WR_NO_DATA
+#       算成功不告警；新增 token 写回步（patrol 补推可能刷新令牌，原版不写回=轮换丢失隐患）
 on:
   schedule:
     - cron: '10 * * * *'
@@ -11,7 +15,7 @@ on:
 jobs:
   patrol:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     outputs:
       spot18_status: ${{ steps.judge_spot18.outputs.result }}
       wr_status:     ${{ steps.judge_wr.outputs.result }}
@@ -47,9 +51,15 @@ jobs:
       - name: Judge wr freshness
         id: judge_wr
         run: |
-          WR=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("wr_online.json","utf8")).date)')
-          echo "result=OK" >> "$GITHUB_OUTPUT"
-          echo "wr date=$WR (TDX源稀疏，WR_NO_CHANGE视为正常)"
+          STALE_DAY=$(date -u -d '+8 hour -5 day' +%Y-%m-%d)
+          WR=$(node -e 'console.log((JSON.parse(require("fs").readFileSync("wr_online.json","utf8")).date)||"1900-01-01")')
+          if [ "$WR" = "1900-01-01" ] || [[ "$WR" < "$STALE_DAY" ]]; then
+            echo "result=STALE_WR" >> "$GITHUB_OUTPUT"
+            echo "wr STALE_WR date=$WR 阈值=$STALE_DAY（连续5个自然日未更新才触发补推；零仓单/节假日源稀疏属常态，补推 WR_NO_DATA 算成功不告警）"
+          else
+            echo "result=OK" >> "$GITHUB_OUTPUT"
+            echo "wr OK date=$WR 阈值=$STALE_DAY"
+          fi
 
       - name: Judge cloud workflow
         id: judge_cloud
@@ -76,7 +86,9 @@ jobs:
           fi
 
       - name: Repush spot18 if stale
+        id: repush_spot18
         if: steps.judge_spot18.outputs.result == 'STALE'
+        continue-on-error: true   # n149: 失败不直接染红，交给 Escalate 统一裁决
         env:
           SPOT18_WORK: ${{ github.workspace }}
           GITHUB_TOKEN: ${{ secrets.GHTOKEN }}
@@ -84,11 +96,61 @@ jobs:
           curl -fsSL "https://xizhenchao123.github.io/-/spot18.json" -o spot18_data.json || echo '{"date":"1900-01-01","avg":0}' > spot18_data.json
           node spot18_oauth_fetch.js --headless
 
+      - name: Repush wr if stale
+        id: repush_wr
+        if: steps.judge_wr.outputs.result == 'STALE_WR'
+        continue-on-error: true
+        env:
+          SPOT18_WORK: ${{ github.workspace }}
+          GITHUB_TOKEN: ${{ secrets.GHTOKEN }}
+        run: node wr_daily_fetch.js
+
+      - name: Write back rotated token
+        id: writeback
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GHTOKEN }}
+        run: |
+          python3 -m pip install --quiet pynacl
+          python3 - <<'PY'
+          import os, json, base64, urllib.request
+          from nacl import encoding, public
+          t = os.environ['GH_TOKEN']
+          new = open('.tdx_token.json', 'rb').read()
+          if not new.strip(): raise SystemExit(0)
+          req = urllib.request.Request('https://api.github.com/repos/xizhenchao123/-/actions/secrets/public-key',
+              headers={'Authorization': 'Bearer ' + t, 'Accept': 'application/vnd.github+json'})
+          pk = json.load(urllib.request.urlopen(req))
+          sealed = public.SealedBox(public.PublicKey(pk['key'].encode('utf-8'), encoding.Base64Encoder())).encrypt(new)
+          body = json.dumps({'encrypted_value': base64.b64encode(sealed).decode('utf-8'), 'key_id': pk['key_id']}).encode('utf-8')
+          req = urllib.request.Request('https://api.github.com/repos/xizhenchao123/-/actions/secrets/TDXTOKEN_JSON',
+              data=body, headers={'Authorization': 'Bearer ' + t, 'Accept': 'application/vnd.github+json',
+              'Content-Type': 'application/json'}, method='PUT')
+          urllib.request.urlopen(req)
+          print('SECRET_WRITEBACK OK')
+          PY
+
+      - name: Escalate — 只有真需人工干预才失败发通知
+        if: always()
+        run: |
+          FAIL=0
+          if [ '${{ steps.repush_spot18.outcome }}' = 'failure' ]; then
+            echo "::error::spot18 现货数据过期且自动补推失败——需人工介入"
+            FAIL=1
+          fi
+          if [ '${{ steps.judge_wr.outputs.result }}' = 'STALE_WR' ] && [ '${{ steps.repush_wr.outcome }}' = 'failure' ]; then
+            echo "::error::wr 仓单快照连续5日未更新且自动补推失败——需人工介入"
+            FAIL=1
+          fi
+          test "$FAIL" = '1' && exit 1
+          echo '巡检完成：无需升级'
+
       - name: Patrol summary
         if: always()
         run: |
           echo "===== PATROL REPORT ====="
-          echo "spot18: ${{ steps.judge_spot18.outputs.result }}"
-          echo "wr:     ${{ steps.judge_wr.outputs.result }}"
+          echo "spot18: ${{ steps.judge_spot18.outputs.result }} (repush outcome: ${{ steps.repush_spot18.outcome }})"
+          echo "wr:     ${{ steps.judge_wr.outputs.result }} (repush outcome: ${{ steps.repush_wr.outcome }})"
           echo "cloud:  ${{ steps.judge_cloud.outputs.result }}"
           echo "===== END ====="
