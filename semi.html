@@ -2261,13 +2261,13 @@ function reversalWatchCalc(){
   const bull=mDrift>0;
   let kind=null, why='';
   if(a5m>0&&a5now>0&&Math.abs(mDrift)>=a5m&&Math.abs(cDrift)>=a5now&&(cDrift>0)!==bull){
-    kind='A级·主动方翻转';
+    kind='A级·主动方翻转：'+(bull?'多头→空头':'空头→多头');   /* n154: 用户要求——反转观察必须写明翻转方向（早盘主动方→反向接管方），标题直读不猜 */
     why='早盘主动方='+(bull?'多头':'空头')+'主动（首15根漂移 '+(mDrift>0?'+':'')+Math.round(mDrift)+'、仓差 '+(mdOI>0?'+':'')+mdOI+'），近12根反向漂移 '+(cDrift>0?'+':'')+Math.round(cDrift)+'（≥1×ATR5m='+Math.round(a5now)+'）';
   } else if(bull&&(pNow<extL||(mVwap!=null&&wEnd>=mVwap&&vwapAll!=null&&pNow<vwapAll))){
-    kind='B级·价格结构跌穿';
+    kind='B级·价格结构跌穿：多头→空头';
     why='早盘多头主动（漂移 '+(mDrift>0?'+':'')+Math.round(mDrift)+'），现价 '+pNow+' '+(pNow<extL?('已跌穿早盘极值 '+extL):('已自早盘末根均线上方跌至全天均价 '+Math.round(vwapAll)+' 下方'));
   } else if(!bull&&(pNow>extH||(mVwap!=null&&wEnd<=mVwap&&vwapAll!=null&&pNow>vwapAll))){
-    kind='B级·价格结构收复';
+    kind='B级·价格结构收复：空头→多头';
     why='早盘空头主动（漂移 '+(mDrift>0?'+':'')+Math.round(mDrift)+'），现价 '+pNow+' '+(pNow>extH?('已越过早盘极值 '+extH):('已自早盘末根均线下方升至全天均价 '+Math.round(vwapAll)+' 上方'));
   }
   if(!kind) return null;
