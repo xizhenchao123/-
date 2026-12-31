@@ -205,7 +205,7 @@ async function fetchTextOnce(access, query) {
   let res = null;
   try { res = JSON.parse(text.slice(dj + 5).trim()); } catch (e) { res = null; }
   /* n155d: 选表——按「日期列+总量列」过滤取行数最多者（挖掘脚本同款，实证可解析新结构），findSet 兜底旧路径 */
-  let set = null;
+  set = null;
   if (res) {
     const tabs = [];
     collectTables(res, 0, tabs);
