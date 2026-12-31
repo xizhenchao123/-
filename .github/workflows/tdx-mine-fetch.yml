@@ -1,6 +1,7 @@
 name: tdx-mine-fetch
 # n155: 一次性数据挖掘（非日常管线）——手动 dispatch 触发，仓单全市场500行序列固化 wr_series_full.json
 # ①季节性/③基差分位/④蛋鸡苗淘汰鸡零TDX积分（spot18.json hist + 新浪JD0 + cvonet已有），本 workflow 仅补②这1次调用
+# n155c: Summary 末行 test 短路返回1致假红——改 if 判定
 concurrency:
   group: spot18-tdx
   cancel-in-progress: false
@@ -56,4 +57,8 @@ jobs:
         if: always()
         run: |
           echo "Mine outcome: ${{ steps.mine.outcome }}"
-          test '${{ steps.mine.outcome }}' = 'failure' && exit 1
+          if [ '${{ steps.mine.outcome }}' = 'failure' ]; then
+            echo '⚠️ 挖掘失败（详见 Mine 步骤日志）' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo '✅ MINE_DONE' >> "$GITHUB_STEP_SUMMARY"
