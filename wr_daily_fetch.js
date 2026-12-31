@@ -137,6 +137,15 @@ async function fetchTextOnce(access, query) {
 }
 
 (async () => {
+  /* n150: 配额守卫——仓单是日频数据（大商所每日傍晚发布一次，TDX 只是镜像），只在北京时间 17~22 点
+     真正调 TDX（6 班机会足够覆盖发布延迟）；其余时段零配额消耗直接退出。此前 B 链每小时烧一次配额，
+     与 A 链叠加把 TDX MCP 配额烧穿（12-31 实锤 quota insufficient），且夜间调用全是无效功 */
+  const hBJ = parseInt(new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(11, 13), 10);
+  if (hBJ < 17 || hBJ > 22) {
+    console.log('WR_OUT_OF_WINDOW 北京时间 ' + hBJ + ' 点（窗口 17~22 点）——仓单日频数据此时段不会更新，零配额退出');
+    patrolLog('WR_OUT_OF_WINDOW', '窗口外零配额退出');
+    process.exit(0);
+  }
   /* n149①: 令牌三级获取（缓存命中→refresh_token 无人值守刷新→headless 快速退出），对齐 spot18_oauth_fetch acquireToken。
      此前缺陷：只看文件 expires_at，未过期就直接用、服务端 401 单发即死；过期则 exit 2 把恢复责任全推给 A 管线 */
   const c = (() => { try { return JSON.parse(fs.readFileSync(TOKEN_FILE, 'utf8')); } catch (e) { return null; } })();
