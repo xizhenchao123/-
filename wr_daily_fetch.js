@@ -219,11 +219,25 @@ async function fetchTextOnce(access, query) {
   try {
     if ((isObjRow && !dKey) || (!isObjRow && dIdx < 0)) { console.log('FINAL PARSE_FAILED 未识别日期列 ' + dumpCols); patrolLog('WR_PARSE_FAILED', '未识别日期列'); process.exit(4); }
     if ((isObjRow && !tKey) || (!isObjRow && tIdx < 0)) { console.log('FINAL PARSE_FAILED 未识别仓单列 ' + dumpCols); patrolLog('WR_PARSE_FAILED', '未识别仓单列'); process.exit(4); }
-    const seq = rows.map((r) => ({ d: normD(isObjRow ? r[dKey] : r[dIdx]), t: +((isObjRow ? r[tKey] : r[tIdx]) || 0) || 0 })).filter((x) => x.d);
-    if (!seq.length) { console.log('FINAL PARSE_FAILED 无有效日期行 ' + dumpCols); patrolLog('WR_PARSE_FAILED', '无有效日期行'); process.exit(4); }
+    const seqAll = rows.map((r) => ({ d: normD(isObjRow ? r[dKey] : r[dIdx]), t: +((isObjRow ? r[tKey] : r[tIdx]) || 0) || 0 })).filter((x) => x.d);
+    if (!seqAll.length) { console.log('FINAL PARSE_FAILED 无有效日期行 ' + dumpCols); patrolLog('WR_PARSE_FAILED', '无有效日期行'); process.exit(4); }
+    /* n149d: 同日去重 + 统一升序排序——12-31 实测 TDX 新结构为 500 行全历史【降序】表，旧代码 seq[-1] 取到
+       2021 最老行当「最新」并污染线上快照（date=2021-07-20）。排序后取末行=真正最新行，任何排序方向均稳健 */
+    const byD = new Map();
+    seqAll.forEach((x) => byD.set(x.d, x));
+    const seq = [...byD.values()].sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
     const last = seq[seq.length - 1];
     date = last.d;
     total = last.t;
+    /* n149d: 数据合理区间守卫——最新日期早于60天前或晚于今天=源返回异常数据，不推送保护线上快照（绝不编造数据） */
+    const nowBJ = Date.now() + 8 * 3600 * 1000;
+    const limOld = new Date(nowBJ - 60 * 86400000).toISOString().slice(0, 10);
+    const todayS = new Date(nowBJ).toISOString().slice(0, 10);
+    if (date < limOld || date > todayS) {
+      console.log('FINAL WR_SUSPECT_DATA 解析最新日期=' + date + ' 超出合理区间[' + limOld + '~' + todayS + ']——疑似源返回异常，保留线上快照不覆盖');
+      patrolLog('WR_SUSPECT_DATA', '日期异常' + date);
+      process.exit(0);
+    }
     const last5 = seq.slice(-5);
     const recentZero = last5.every((r) => r.t === 0);
     const totalRecent = last5.reduce((s, r) => s + r.t, 0);
