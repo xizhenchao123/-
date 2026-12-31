@@ -16,6 +16,10 @@ name: spot18-daily
 #         （Actions 页面可见但不触发失败邮件），wr 数据由 patrol 按新鲜度兜底
 #       ③兜底层：spot18_patrol judge_wr 升级为真实新鲜度判定，wr 连续5日未更新→自动补推→补推也失败才
 #         exit 1 升级告警（此时才是真需人工干预）；杜绝「辅助链抖动天天发失败邮件」与「静默烂掉无人知」两个极端
+# n150: 配额保卫战——12-31 实锤 TDX 返回 "MCP quota is insufficient...Please recharge"（配额耗尽型 401，
+#       幕后真凶是 B 链每小时+A 链每小时叠加烧配额）。①B 脚本内置窗口守卫：仓单日频数据只在北京 17~22 点
+#       调 TDX（6 班够覆盖发布延迟），其余时段零配额退出；②A 步夜间跳过：0~7 点现货价格不变，不拉取不烧配额。
+#       总配额消耗减半以上，A 主链独享充裕配额；替代数据源已验证不可行（大商所官网瑞数反爬新旧端点全 412）
 on:
   schedule:
     - cron: '40 * * * *'
@@ -49,7 +53,13 @@ jobs:
         env:
           SPOT18_WORK: ${{ github.workspace }}
           GITHUB_TOKEN: ${{ secrets.GHTOKEN }}
-        run: node spot18_oauth_fetch.js --headless
+        run: |
+          HOUR_BJ=$((10#$(date -u -d '+8 hour' +%H)))
+          if [ "$HOUR_BJ" -lt 8 ]; then
+            echo "SKIP_A 夜间 $HOUR_BJ 点（0~7 点现货价格不变）——跳过本次拉取省 TDX 配额（n150）"
+            exit 0
+          fi
+          node spot18_oauth_fetch.js --headless
         continue-on-error: true
 
       - name: Pipeline B — wr_daily_fetch
